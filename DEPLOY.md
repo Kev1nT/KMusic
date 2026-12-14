@@ -53,8 +53,8 @@ kmusic **自带** Apple Music 下载能力，不依赖外部 amdl-web 服务：
 
 - 引擎：`vendor/apple-music-dl`（zhaarey/apple-music-downloader 静态二进制，构建时 COPY 到 `/usr/local/bin/apple-music-dl`）
 - 解密：`apple-wrapper` 容器（wrapper-lite，FairPlay key 服务，监听 127.0.0.1:12340）
-- kmusic 与 apple-wrapper **共享网络命名空间**（`network_mode: service:apple-wrapper`），所以能访问只绑回环的 12340
-- 8090→8080 的端口映射写在 apple-wrapper 上
+- **网络方向（0.1.1 起反转）**：由 **kmusic 本体拥有网络命名空间**（`ports` / `dns` 都挂在 kmusic 上），`apple-wrapper` 用 `network_mode: service:kmusic` 反向加入，从而访问只绑回环的 12340。这样单独更新/重建 wrapper 时不会再把 kmusic 拖成 `Exited (255)`（旧版是 wrapper 当 owner，wrapper 一重建，kmusic 就报 `joining network namespace ... No such container` 起不来）。
+- 8090→8080 的端口映射写在 kmusic 上
 
 首次登录（已完成，token 缓存在 `apple-wrapper/mpl_db`）：
 1. Apple ID / 密码写在 `.env` 的 `APPLE_ID` / `APPLE_PASSWORD`
@@ -62,9 +62,9 @@ kmusic **自带** Apple Music 下载能力，不依赖外部 amdl-web 服务：
 3. 成功后 wrapper 日志出现 `token cache loaded` + `listening on 127.0.0.1:12340`
 
 已知坑：
-- wrapper 的 `--host 0.0.0.0` 会导致服务模式初始化后退出，必须 `--host 127.0.0.1`（故用共享网络）
+- wrapper 的 `--host 0.0.0.0` 会导致服务模式初始化后退出，必须 `--host 127.0.0.1`（故 wrapper 与 kmusic 共享同一网络命名空间）
 - 不要传 `--device-info` 参数（同样会让服务模式退出）
-- docker 内网 DNS(127.0.0.11) 会导致 Apple 登录鉴权失败，已用 `dns: 223.5.5.5`
+- docker 内网 DNS(127.0.0.11) 会导致 Apple 登录鉴权失败；`dns: 223.5.5.5 / 114.114.114.114` 配在 netns 所有者（现在的 kmusic）上，wrapper 共享生效
 
 可配置项（设置页）：音质(alac/atmos/aac)、歌词粒度(逐字/逐句)、歌词格式(lrc/ttml)、内嵌/另存歌词、封面尺寸、storefront、wrapper 地址，以及 **ALAC / Atmos / AAC 三个独立落盘目录**。
 
@@ -116,6 +116,20 @@ docker pull node:24-alpine
 - **权限问题**：`.env` 中 `PUID/PGID` 改成 NAS 实际用户；音乐目录需要容器用户可写。
 - **网易云无响应**：查看容器内日志 `data/netease-api.log`；内置 API 启动需要几秒。
 - **汽水封面为空**：汽水接口需要抖音签名模板，当前由前端占位。
+- **kmusic 起不来、`docker compose ps` 显示 `Exited (255)`**：`docker inspect kmusic` 或日志里若是
+  `joining network namespace of container: No such container: <id>`，就是共享 netns 的引用失效（常见于
+  wrapper 被单独重建 / 换镜像 / 非正常重启之后）。整项目重建一次即可恢复：
+
+  ```bash
+  cd /path/to/kmusic
+  docker compose up -d
+  ```
+
+  **不要单独 `docker compose up -d apple-wrapper` 或 `docker rm` 其中一个却不动另一个**；改 wrapper 的
+  配置/镜像后请整项目 `docker compose up -d`，让两个容器一起对齐 netns。开机/重启后也执行一次
+  `docker compose up -d`（或用 systemd/cron 在 docker 就绪后自动跑），避免只起了 wrapper、kmusic 没跟上。
+- **kmusic 的 `network_mode` 为什么是「kmusic 当 owner」**：见上文 Apple Music「网络方向」说明。主服务
+  kmusic 拥有网络，辅助的 wrapper 加入它——这样最常被更新的 wrapper 重建时，主服务不受影响。
 
 ## 权限修复记录（2026-10-29）
 
@@ -244,3 +258,16 @@ QQ 的 `musicid` 是 19 位数字，直接 `JSON.parse` 会丢精度：
   - 任务 `account_id`
   - `settings.downloadAccountId`
   - 原备注名、下载目录、默认下载账号
+
+## 变更记录（CHANGELOG）
+
+### 0.1.1（2026-12-14）
+- 修复：`apple-wrapper` 被单独重建 / 换镜像 / 非正常重启后，`kmusic` 报
+  `joining network namespace of container: No such container` 并以 `Exited (255)` 起不来的问题。
+- 方案：网络命名空间所有者由 `apple-wrapper` 反转为 `kmusic`（`ports` / `dns` 挂到 kmusic，
+  `apple-wrapper` 用 `network_mode: service:kmusic` 加入）。主服务不再受 wrapper 生命周期影响。
+- `apple-wrapper` 的 `restart` 由 `on-failure:3` 改为 `unless-stopped`，与 kmusic 一致。
+- DEPLOY.md 增补该故障的排查与「整项目 `docker compose up -d`」的操作约定。
+
+### 0.1.0
+- 首版：QQ / 网易云 / 汽水 / 喜马拉雅 / Apple Music 搜索下载、刮削、在线播放。

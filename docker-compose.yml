@@ -6,8 +6,17 @@ services:
     build: .
     container_name: kmusic
     restart: unless-stopped
-    # 与 apple-wrapper 共享网络命名空间，才能访问它只监听 127.0.0.1:12340 的解密服务
-    network_mode: "service:apple-wrapper"
+    # 网络命名空间的所有者是 kmusic 本体：对外端口、DNS 都挂在它身上。
+    # apple-wrapper 反过来加入本容器的网络，才能访问它只绑 127.0.0.1:12340 的解密服务。
+    # 这样更新/重建 wrapper（带 latest 标签、最常变动）时不会波及 kmusic，避免
+    # 「joining network namespace ... No such container」导致的 255 退出。
+    ports:
+      - "${KMUSIC_PORT:-8090}:8080"
+    # 必须用公网 DNS：docker 内网 DNS(127.0.0.11) 会导致 Apple 登录鉴权失败。
+    # 与 wrapper 共享同一网络命名空间，DNS 配在所有者（本服务）上，wrapper 一并生效。
+    dns:
+      - 223.5.5.5
+      - 114.114.114.114
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
@@ -15,8 +24,6 @@ services:
       PGID: ${PGID:-1001}
       NETEASE_API_URL: http://127.0.0.1:3000
       APPLE_WRAPPER_URL: http://127.0.0.1:12340
-    depends_on:
-      - apple-wrapper
     volumes:
       - ./data:/data
       - ${MUSIC_HOST_DIR:-./music}:/music
@@ -37,14 +44,14 @@ services:
   apple-wrapper:
     image: ghcr.io/worldobservationlog/wrapper-lite:latest
     container_name: kmusic-apple-wrapper
-    restart: on-failure:3
+    restart: unless-stopped
     privileged: true
-    ports:
-      - "${KMUSIC_PORT:-8090}:8080"
-    # 必须用公网 DNS：docker 内网 DNS(127.0.0.11) 会导致 Apple 登录鉴权失败
-    dns:
-      - 223.5.5.5
-      - 114.114.114.114
+    # 加入 kmusic 的网络命名空间：让 kmusic 能访问只绑 127.0.0.1:12340 的解密服务。
+    # 方向与旧版相反（现在 kmusic 是 owner），wrapper 被单独重建时会自动重新加入，
+    # 不会再连带把 kmusic 拖成 255 退出。
+    network_mode: "service:kmusic"
+    depends_on:
+      - kmusic
     security_opt:
       - seccomp:unconfined
     environment:
