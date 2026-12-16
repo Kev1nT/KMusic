@@ -32,7 +32,7 @@ function elapsedMs(createdAt?: string): number | undefined {
   const started = createdAt ? Date.parse(createdAt) : NaN
   if (!Number.isFinite(started)) return undefined
   const diff = Date.now() - started
-  return diff >= 0 ? diff : undefined
+  return diff >= 1000 ? diff : undefined
 }
 
 export function enqueueTask(id: number) {
@@ -84,6 +84,7 @@ async function pump() {
               artists: failedTask?.artists || undefined,
               provider: failedTask?.provider,
               error: message,
+              cover: failedTask?.cover || undefined,
             })
           }
         })
@@ -353,6 +354,7 @@ async function processAppleTask(task: TaskRow): Promise<void> {
     sizeBytes: bytes,
     durationMs: elapsedMs(task.created_at),
     filePath,
+    cover: task.cover || undefined,
   })
   await fs.promises.rm(root, { recursive: true, force: true }).catch(() => {})
 }
@@ -614,6 +616,7 @@ async function processTask(task: TaskRow) {
     sizeBytes: size,
     durationMs: elapsedMs(task.created_at),
     filePath: target,
+    cover: metaCover || track.cover || task.cover || undefined,
   })
   await fs.promises.rm(workDir, { recursive: true, force: true })
 }
