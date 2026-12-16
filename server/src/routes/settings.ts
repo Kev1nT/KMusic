@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { DEFAULT_SETTINGS, getPublicSettings, saveSettings, setWecomSecret } from '../settings.js'
-import { sendWecomTest } from '../notify/wecom.js'
+import { capturePublicBaseUrl, sendWecomTest } from '../notify/wecom.js'
 
 const settingsSchema = z.object({
   libraryPath: z.string().min(1).optional(),
@@ -53,6 +53,20 @@ const settingsSchema = z.object({
       }
     }, 'API 地址需为不带账号、查询参数和片段的 http/https 地址')
     .optional(),
+  wecomSiteUrl: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => {
+      if (!v) return true
+      try {
+        const u = new URL(v)
+        return (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password && !u.search && !u.hash
+      } catch {
+        return false
+      }
+    }, 'KMusic 对外地址需为不带账号、查询参数和片段的 http/https 地址')
+    .optional(),
   wecomCorpSecret: z.string().max(512).optional(),
   wecomNotifyDone: z.boolean().optional(),
   wecomNotifyFailed: z.boolean().optional(),
@@ -60,9 +74,13 @@ const settingsSchema = z.object({
 })
 
 export function registerSettingsRoutes(app: FastifyInstance) {
-  app.get('/api/settings', async () => ({ settings: getPublicSettings(), defaults: DEFAULT_SETTINGS }))
+  app.get('/api/settings', async (req) => {
+    capturePublicBaseUrl(req.headers as Record<string, unknown>)
+    return { settings: getPublicSettings(), defaults: DEFAULT_SETTINGS }
+  })
 
   app.put('/api/settings', async (req, reply) => {
+    capturePublicBaseUrl(req.headers as Record<string, unknown>)
     const parsed = settingsSchema.safeParse(req.body)
     if (!parsed.success) {
       return reply.code(400).send({ error: parsed.error.issues[0]?.message || '参数错误' })
@@ -83,5 +101,8 @@ export function registerSettingsRoutes(app: FastifyInstance) {
     return { settings: getPublicSettings() }
   })
 
-  app.post('/api/settings/wecom/test', async () => sendWecomTest())
+  app.post('/api/settings/wecom/test', async (req) => {
+    capturePublicBaseUrl(req.headers as Record<string, unknown>)
+    return sendWecomTest()
+  })
 }
