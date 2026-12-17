@@ -79,16 +79,21 @@ export function mapSong(s: any): Track {
 }
 
 export async function search(keyword: string, page = 1, pageSize = 30): Promise<Track[]> {
-  const url = new URL('https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp')
-  url.searchParams.set('p', String(page))
-  url.searchParams.set('n', String(pageSize))
-  url.searchParams.set('w', keyword)
-  url.searchParams.set('format', 'json')
-  url.searchParams.set('new_json', '1')
-  url.searchParams.set('cr', '1')
-  url.searchParams.set('t', '0')
-  const data = await fetchJson<any>(url.toString(), { headers: QQ_HEADERS })
-  const list = data?.data?.song?.list || []
+  // 旧接口 c.y.qq.com/soso/fcgi-bin/search_for_qq_cp 已返回 500，改走 musicu 的 SearchCgiService
+  const payload = {
+    comm: { ct: '19', cv: '1859', uin: '0' },
+    req: {
+      method: 'DoSearchForQQMusicDesktop',
+      module: 'music.search.SearchCgiService',
+      param: { grp: 1, num_per_page: pageSize, page_num: page, query: keyword, search_type: 0 },
+    },
+  }
+  const data = await fetchJson<any>(MUSICU, {
+    method: 'POST',
+    headers: { ...QQ_HEADERS, 'Content-Type': 'application/json;charset=utf-8' },
+    body: JSON.stringify(payload),
+  })
+  const list = data?.req?.data?.body?.song?.list || []
   return list.map(mapSong)
 }
 

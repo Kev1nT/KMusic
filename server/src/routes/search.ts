@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { getProvider } from '../providers/registry.js'
+import { getProvider, providers } from '../providers/registry.js'
 import { getSettings } from '../settings.js'
 import { annotateBlocked } from '../download/filter.js'
 import { withAvatarSize, withCoverSize } from '../util/covers.js'
@@ -12,7 +12,7 @@ export function registerSearchRoutes(app: FastifyInstance) {
     const sources = (query.sources || 'qq,netease')
       .split(',')
       .map((s) => s.trim())
-      .filter((s) => ['qq', 'netease', 'qishui', 'apple'].includes(s))
+      .filter((s) => Boolean(providers[s]))
     const settings = getSettings()
     const errors: { provider: string; message: string }[] = []
     const groups = await Promise.all(

@@ -10,6 +10,7 @@ import { decrypt } from '../crypto.js'
 import { getSettings } from '../settings.js'
 import { logEvent } from '../logger.js'
 import { getProvider } from '../providers/registry.js'
+import type { Provider } from '../providers/registry.js'
 import { probe, tagAndFinalize, writeAlbumNfo, writeLrc } from './tagger.js'
 import { fetchBestCover } from './cover.js'
 import { scrapeMeta } from './scrape.js'
@@ -28,6 +29,16 @@ let pumping = false
 const execFileAsync = promisify(execFile)
 
 const tmpRoot = path.join(config.dataDir, 'tmp')
+
+/** 各平台下载所需的 Referer */
+const REFERERS: Record<string, string> = {
+  qq: 'https://y.qq.com/',
+  netease: 'https://music.163.com/',
+  qishui: 'https://www.douyin.com/',
+}
+
+/** 主平台无可用音源时，按顺序去搜索兜底的其它平台（Apple Music 走专用回退，不在此列） */
+const CROSS_FALLBACK_ORDER = ['qq', 'kuwo', 'migu', 'kugou', 'qishui', 'netease']
 
 export function enqueueTask(id: number) {
   if (queued.has(id)) return
@@ -99,6 +110,19 @@ function accountFor(task: TaskRow) {
   } catch {
     return { cookie: '', uin: account.uid, vip: account.vip, libraryPath: account.library_path || '' }
   }
+}
+
+/** 取某平台的默认账号（跨平台兜底用） */
+function providerAccountOf(providerId: string) {
+  const account = getDefaultAccount(providerId)
+  if (!account) return undefined
+  let cookie = ''
+  try {
+    cookie = decrypt(account.cookie_enc)
+  } catch {
+    /* 解密失败就当无 cookie 处理，匿名可用平台不受影响 */
+  }
+  return { cookie, uin: account.uid, vip: account.vip, libraryPath: account.library_path || '' }
 }
 
 function ladder(preferred: Quality): Quality[] {
@@ -442,6 +466,107 @@ async function tryAppleFallback(
   return { ok: true, rawFile, ext: 'flac', quality: 'flac', matched }
 }
 
+interface CrossFallbackHit {
+  ok: true
+  rawFile: string
+  ext: string
+  quality: Quality
+  providerId: string
+  lyricTrack: Track
+}
+
+/**
+ * 主平台没有可用音源（无会员/仅试听/曲目受限等）时，去其它平台按
+ * 「歌名 + 艺人 + 时长」严格匹配，找到就下载那份音频。
+ * 匹配不到不会乱下别的版本；所有平台都失败时返回每个平台的原因，供最终报错使用。
+ */
+async function tryCrossPlatformFallback(
+  task: TaskRow,
+  track: Track,
+  preferred: Quality,
+  workDir: string,
+  cancelled: () => boolean,
+): Promise<CrossFallbackHit | { ok: false; notes: string[] }> {
+  const notes: string[] = []
+  const artist = track.artists[0] || ''
+  const terms = [...new Set([`${track.title} ${artist}`.trim(), `${coreTitle(track.title)} ${artist}`.trim()])].filter(Boolean)
+  const qualityLadder = ladder(preferred)
+
+  for (const id of CROSS_FALLBACK_ORDER) {
+    if (id === task.provider) continue
+    if (cancelled()) break
+    const p = getProvider(id)
+
+    let matched: Track | undefined
+    let bestDiff = Infinity
+    let searchErr = ''
+    for (const term of terms) {
+      if (cancelled()) break
+      let candidates: Track[] = []
+      try {
+        candidates = await p.search(term, 1)
+      } catch (err) {
+        searchErr = err instanceof Error ? err.message : String(err)
+      }
+      const found = matchAppleTrack({ title: track.title, artists: track.artists, durationMs: task.duration_ms }, candidates)
+      if (found && found.durationDiffMs < bestDiff) {
+        matched = found.track
+        bestDiff = found.durationDiffMs
+      }
+      if (matched) break
+    }
+    if (!matched) {
+      notes.push(`${p.name}：${searchErr ? '搜索失败' : '未找到匹配曲目'}`)
+      continue
+    }
+
+    const account = providerAccountOf(id)
+    let candidateError = ''
+    for (const q of qualityLadder) {
+      if (cancelled()) break
+      let got: { url: string; ext: string; quality?: Quality } | null = null
+      try {
+        got = await p.getUrl(matched, q, account)
+      } catch (err) {
+        candidateError = err instanceof Error ? err.message : String(err)
+        continue
+      }
+      if (!got) continue
+
+      const dest = path.join(workDir, `cross-${id}.${got.ext}`)
+      await fs.promises.rm(dest, { force: true })
+      try {
+        await downloadFile(got.url, dest, REFERERS[id], () => {})
+      } catch (err) {
+        candidateError = err instanceof Error ? err.message : String(err)
+        continue
+      }
+      if (cancelled()) break
+      try {
+        const info = await probe(dest)
+        if (info.duration <= 1) {
+          candidateError = '音频文件无效'
+          continue
+        }
+        if (task.duration_ms > 30_000 && info.duration < (task.duration_ms / 1000) * 0.6) {
+          candidateError = `疑似试听片段（${Math.round(info.duration)}s / 预期 ${Math.round(task.duration_ms / 1000)}s）`
+          continue
+        }
+        if (got.ext === 'flac' && info.codec !== 'flac') {
+          candidateError = `音质不符：期望 FLAC，实际 ${info.codec}`
+          continue
+        }
+      } catch (err) {
+        candidateError = `音频校验失败：${err instanceof Error ? err.message : String(err)}`
+        continue
+      }
+      return { ok: true, rawFile: dest, ext: got.ext, quality: got.quality || q, providerId: id, lyricTrack: matched }
+    }
+    notes.push(`${p.name}：${candidateError || '无可用音源'}`)
+  }
+  return { ok: false, notes }
+}
+
 async function processTask(task: TaskRow) {
   const settings = getSettings()
   const provider = getProvider(task.provider)
@@ -476,12 +601,6 @@ async function processTask(task: TaskRow) {
   let lastError: Error | null = null
   let sawUrl = false
   let sawAudio = false
-  const REFERERS: Record<string, string> = {
-    qq: 'https://y.qq.com/',
-    netease: 'https://music.163.com/',
-    qishui: 'https://www.douyin.com/',
-  }
-
   // 音质从高到低逐个尝试：高音质没权限/不存在时自动降级，试听片段也继续降级
   for (const q of qualities) {
     if (cancelled()) return
@@ -596,8 +715,33 @@ async function processTask(task: TaskRow) {
     }
   }
 
-  // 版权歌/无可用音源：若开启开关，严格匹配 Apple Music 回退下载
-  let fallbackNote = ''
+  const fallbackNotes: string[] = []
+  let fallbackLyric: { provider: Provider; track: Track } | null = null
+
+  // 主平台无可用音源：先到其它平台按「歌名 + 艺人 + 时长」严格匹配兜底
+  if (!resolved) {
+    const cross = await tryCrossPlatformFallback(task, track, settings.quality, workDir, cancelled).catch((err) => ({
+      ok: false as const,
+      notes: [`跨平台搜索异常：${err instanceof Error ? err.message : String(err)}`],
+    }))
+    if (cross.ok) {
+      rawFile = cross.rawFile
+      resolved = { url: '', ext: cross.ext, quality: cross.quality }
+      sawAudio = true
+      fallbackLyric = { provider: getProvider(cross.providerId), track: cross.lyricTrack }
+      updateTask(task.id, { status: 'downloading', quality: cross.quality, progress: 12 })
+      logEvent(
+        'info',
+        '回退',
+        `${task.title}${task.artists ? ' - ' + task.artists : ''}`,
+        `主平台无可用音源，已用 ${getProvider(cross.providerId).name} 匹配下载（${cross.quality}）`,
+      )
+    } else {
+      fallbackNotes.push(...cross.notes)
+    }
+  }
+
+  // 仍无可用音源：若开启开关，严格匹配 Apple Music 回退下载
   if (!resolved && settings.appleFallback && task.provider !== 'apple') {
     if (cancelled()) return
     const fb = await tryAppleFallback(task, track, workDir, cancelled).catch((err) => ({
@@ -608,30 +752,40 @@ async function processTask(task: TaskRow) {
       rawFile = fb.rawFile
       resolved = { url: fb.matched.sourceUrl || fb.matched.id, ext: fb.ext, quality: fb.quality }
       sawAudio = true
+      fallbackLyric = { provider: getProvider('apple'), track: fb.matched }
     } else {
-      fallbackNote = fb.reason
-      logEvent('warn', '回退', `${task.title}${task.artists ? ' - ' + task.artists : ''}`, `Apple Music 回退未成功：${fallbackNote}`)
+      fallbackNotes.push(`Apple Music：${fb.reason}`)
+      logEvent('warn', '回退', `${task.title}${task.artists ? ' - ' + task.artists : ''}`, `Apple Music 回退未成功：${fb.reason}`)
     }
   }
 
   if (!resolved) {
-    if (!sawUrl && lastError) throw lastError
+    const suffix = fallbackNotes.length
+      ? `；已尝试其他平台：${fallbackNotes.join('；')}；多个平台均无法下载`
+      : ''
+    const memberHint = account && !account.vip ? '（当前账号无会员，或该曲目受限）' : ''
+    if (!sawUrl && lastError) {
+      throw new Error(`${provider.name}${memberHint}：${lastError.message}${suffix}`)
+    }
     if (sawUrl) {
-      throw new Error(lastError ? `仅获取到试听/无效音频：${lastError.message}` : '仅获取到试听片段')
+      throw new Error(
+        `${provider.name}${memberHint}：${lastError ? `仅获取到试听/无效音频：${lastError.message}` : '仅获取到试听片段'}${suffix}`,
+      )
     }
     const tried = qualities.map((q) => TRIED_LABEL[q]).join(' / ')
-    const fbSuffix = fallbackNote ? `；Apple Music 回退失败：${fallbackNote}` : ''
     const reason = provider.unavailableReason
       ? await provider.unavailableReason(track, account).catch(() => null)
       : null
-    if (reason) throw new Error(`${reason}；已尝试 ${tried}${fbSuffix}`)
+    if (reason) throw new Error(`${reason}；已尝试 ${tried}${suffix}`)
     throw new Error(
-      `该歌曲在${provider.name}各音质均无可用地址，可能无版权/已下架/需单独购买，或账号没有对应音质权限；已尝试 ${tried}${fbSuffix}`,
+      `该歌曲在${provider.name}各音质均无可用地址，可能无版权/已下架/需单独购买，或账号没有对应音质权限；已尝试 ${tried}${suffix}`,
     )
   }
 
   const lyric =
-    settings.embedLyrics || settings.writeLrc ? await provider.lyric(track).catch(() => null) : null
+    settings.embedLyrics || settings.writeLrc
+      ? await (fallbackLyric?.provider || provider).lyric(fallbackLyric?.track || track).catch(() => null)
+      : null
 
   updateTask(task.id, { status: 'tagging', progress: 88 })
 
