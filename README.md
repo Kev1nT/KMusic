@@ -4,7 +4,7 @@
 [![GitHub](https://img.shields.io/github/stars/Kev1nT/KMusic?style=social)](https://github.com/Kev1nT/KMusic)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-自建的音乐库下载与整理中心：一个 Web 界面聚合 **QQ 音乐 / 网易云 / 汽水音乐 / Apple Music** 的搜索、下载、刮削与在线播放，按你的命名规则落成 Emby、Jellyfin、Navidrome 能直接识别的音乐库。
+自建的音乐库下载与整理中心：一个 Web 界面聚合 **QQ 音乐 / 网易云 / 汽水音乐 / Apple Music / 酷我音乐 / 咪咕音乐 / 酷狗音乐** 的搜索、下载、刮削与在线播放，按你的命名规则落成 Emby、Jellyfin、Navidrome 能直接识别的音乐库。
 
 > 仅供个人学习与自用，请使用自己付费的会员账号，下载内容请勿传播。
 
@@ -29,6 +29,7 @@
 - **已下载识别**：媒体库命中或下载记录命中直接标灰「已下载」，仍可点击强制重下
 - **订阅追更**：歌单订阅后按间隔自动扫描新歌并入库
 - **任务中心**：实时进度、单条重试/取消/清除、批量重试、失败记录一键清理；支持平台 / 音质 / 关键词筛选
+- **统一账号**：QQ 音乐 / 网易云 / 汽水音乐 / 酷我音乐 / 咪咕音乐 / 酷狗音乐 均支持扫码登录（也可导入 Cookie），Apple Music 走 wrapper 登录
 
 ### Apple Music 完整方案
 
@@ -141,6 +142,9 @@ Apple Music 走 `wrapper-lite` 做 FairPlay 解密，容器由 `docker-compose.y
 **QQ 音乐登录态老是掉？**
 QQ 的会话（`qqmusic_key` / `p_skey`）生命周期短，且同账号在手机/电脑登录会互踢。系统每 6 小时会自动保活并回写上游轮换的 Cookie；仍频繁失效的话建议单独用小号，或改用「导入 Cookie」方式登录。
 
+**酷狗音乐提示「需要登录后才能取播放地址」？**
+酷狗匿名直链已失效，去「账号」页扫码登录酷狗（或导入 Cookie）后再下载。
+
 **汽水音乐提示「仅返回试听片段」？**
 - 非会员：服务端只下发 30 秒片段
 - 会员仍提示：该曲目受版权/区域限制（多为海外版权），汽水即便会员也只给试听，建议换平台下载
@@ -158,7 +162,7 @@ QQ 的会话（`qqmusic_key` / `p_skey`）生命周期短，且同账号在手�
 
 ```
 server/                 Fastify 5 后端
-  src/providers/        各平台实现（qq / netease / qishui / apple）
+  src/providers/        各平台实现（qq / netease / qishui / apple / kuwo / migu / kugou）
   src/download/         下载管线、Apple 引擎封装、封面刮削、失效修复
   src/routes/           REST API
 web/                    Vue 3 + Vite + Tailwind 前端
@@ -168,6 +172,12 @@ docker/                 容器入口脚本
 scripts/fetch-engine.sh 下载 Apple 引擎二进制
 docs/                   截图与说明
 ```
+
+---
+
+## 更新日志
+
+各版本变更见 [GitHub Releases](https://github.com/Kev1nT/KMusic/releases)。
 
 ---
 
