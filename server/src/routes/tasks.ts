@@ -151,4 +151,58 @@ export function registerTaskRoutes(app: FastifyInstance) {
     updateTask(id, { status: 'canceled' })
     return { task: getTask(id) }
   })
+
+  // 批量取消：只处理进行中的任务，已完成的跳过；返回实际取消与跳过的数量
+  app.post('/api/tasks/cancel-batch', async (req, reply) => {
+    const body = (req.body || {}) as { ids?: unknown }
+    if (!Array.isArray(body.ids)) return reply.code(400).send({ error: 'ids 必须是数组' })
+    const ids = [...new Set(body.ids.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))]
+    if (!ids.length) return reply.code(400).send({ error: '没有有效的任务 id' })
+
+    const canceled: number[] = []
+    const skipped: { id: number; reason: string }[] = []
+    for (const id of ids) {
+      const task = getTask(id)
+      if (!task) {
+        skipped.push({ id, reason: '任务不存在' })
+        continue
+      }
+      if (task.status === 'done') {
+        skipped.push({ id, reason: '已完成' })
+        continue
+      }
+      if (!ACTIVE_STATUSES.includes(task.status)) {
+        skipped.push({ id, reason: `已是 ${task.status} 状态` })
+        continue
+      }
+      updateTask(id, { status: 'canceled' })
+      canceled.push(id)
+    }
+    return { canceled: canceled.length, ids: canceled, skipped: skipped.length, skippedDetail: skipped }
+  })
+
+  // 批量清除记录：进行中的先跳过（要求先取消），其余直接删
+  app.post('/api/tasks/delete-batch', async (req, reply) => {
+    const body = (req.body || {}) as { ids?: unknown }
+    if (!Array.isArray(body.ids)) return reply.code(400).send({ error: 'ids 必须是数组' })
+    const ids = [...new Set(body.ids.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))]
+    if (!ids.length) return reply.code(400).send({ error: '没有有效的任务 id' })
+
+    const removed: number[] = []
+    const skipped: { id: number; reason: string }[] = []
+    for (const id of ids) {
+      const task = getTask(id)
+      if (!task) {
+        skipped.push({ id, reason: '任务不存在' })
+        continue
+      }
+      if (ACTIVE_STATUSES.includes(task.status)) {
+        skipped.push({ id, reason: '进行中，请先取消' })
+        continue
+      }
+      deleteTask(id)
+      removed.push(id)
+    }
+    return { removed: removed.length, ids: removed, skipped: skipped.length, skippedDetail: skipped }
+  })
 }

@@ -46,6 +46,24 @@ export const useTasksStore = defineStore('tasks', {
       await api(`/tasks/${id}/cancel`, { method: 'POST' })
       await this.load()
     },
+    /** 批量取消：只取消进行中的，返回实际取消数量与跳过数量 */
+    async cancelBatch(ids: number[]) {
+      const data = await api<{ canceled: number; ids: number[]; skipped: number }>('/tasks/cancel-batch', {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      })
+      await this.load()
+      return data
+    },
+    /** 批量清除记录：进行中的会被跳过 */
+    async deleteBatch(ids: number[]) {
+      const data = await api<{ removed: number; ids: number[]; skipped: number }>('/tasks/delete-batch', {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      })
+      await this.load()
+      return data
+    },
     async remove(id: number) {
       await api(`/tasks/${id}`, { method: 'DELETE' })
       await this.load()

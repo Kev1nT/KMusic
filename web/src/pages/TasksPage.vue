@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ArrowDownToLine,
   Loader2,
@@ -10,6 +10,9 @@ import {
   CircleSlash,
   Inbox,
   Trash2,
+  CheckSquare,
+  Square,
+  Ban,
 } from 'lucide-vue-next'
 import { useTasksStore } from '@/stores/tasks'
 import { formatBytes, STATUS_META, timeAgo } from '@/lib/format'
@@ -24,12 +27,22 @@ const retryingAll = ref(false)
 const clearing = ref(false)
 const repairing = ref(false)
 
+/** 多选模式 */
+const selecting = ref(false)
+const selected = ref<Set<number>>(new Set())
+const batchBusy = ref(false)
+
 const filters = [
   { key: 'all', label: '全部' },
   { key: 'active', label: '进行中' },
   { key: 'done', label: '已完成' },
   { key: 'failed', label: '失败' },
 ] as const
+
+/** 切换筛选时清空选中，避免选到看不见的任务 */
+watch(filter, () => {
+  selected.value = new Set()
+})
 
 const activeStatuses = ['queued', 'resolving', 'downloading', 'verifying', 'tagging']
 
@@ -46,6 +59,76 @@ const counts = computed(() => ({
   done: store.tasks.filter((t) => t.status === 'done').length,
   failed: store.tasks.filter((t) => t.status === 'failed').length,
 }))
+
+/** 当前筛选列表里可取消的（进行中）任务 id */
+const activeIdsInList = computed(() => list.value.filter((t) => activeStatuses.includes(t.status)).map((t) => t.id))
+/** 当前筛选列表里可清除的（非进行中）任务 id */
+const removableIdsInList = computed(() => list.value.filter((t) => !activeStatuses.includes(t.status)).map((t) => t.id))
+
+const selectedCount = computed(() => selected.value.size)
+const selectedActiveCount = computed(() => list.value.filter((t) => selected.value.has(t.id) && activeStatuses.includes(t.status)).length)
+const selectedRemovableCount = computed(() => list.value.filter((t) => selected.value.has(t.id) && !activeStatuses.includes(t.status)).length)
+const allSelected = computed(() => list.value.length > 0 && list.value.every((t) => selected.value.has(t.id)))
+
+function toggleSelect(id: number) {
+  const next = new Set(selected.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selected.value = next
+}
+
+function toggleSelectAll() {
+  selected.value = allSelected.value ? new Set() : new Set(list.value.map((t) => t.id))
+}
+
+function exitSelecting() {
+  selecting.value = false
+  selected.value = new Set()
+}
+
+function selectActiveOnly() {
+  selected.value = new Set(activeIdsInList.value)
+}
+
+/** 批量取消选中的进行中任务 */
+async function batchCancel() {
+  if (batchBusy.value) return
+  const ids = list.value.filter((t) => selected.value.has(t.id) && activeStatuses.includes(t.status)).map((t) => t.id)
+  if (!ids.length) {
+    toast.error('选中的任务里没有进行中的任务')
+    return
+  }
+  batchBusy.value = true
+  try {
+    const d = await store.cancelBatch(ids)
+    toast.success(`已取消 ${d.canceled} 个任务${d.skipped ? `，跳过 ${d.skipped} 个` : ''}`)
+    exitSelecting()
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : '批量取消失败')
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+/** 批量清除选中的已完成/失败/已取消记录 */
+async function batchDelete() {
+  if (batchBusy.value) return
+  const ids = list.value.filter((t) => selected.value.has(t.id) && !activeStatuses.includes(t.status)).map((t) => t.id)
+  if (!ids.length) {
+    toast.error('选中的任务里没有可清除的记录（进行中的需先取消）')
+    return
+  }
+  batchBusy.value = true
+  try {
+    const d = await store.deleteBatch(ids)
+    toast.success(`已清除 ${d.removed} 条记录${d.skipped ? `，跳过 ${d.skipped} 条` : ''}`)
+    exitSelecting()
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : '批量清除失败')
+  } finally {
+    batchBusy.value = false
+  }
+}
 
 async function retryAllFailed() {
   if (!store.totalFailed || retryingAll.value) return
@@ -160,9 +243,66 @@ onUnmounted(() => store.stopPolling())
             <Trash2 v-else :size="12" />
             清除失败记录
           </button>
+          <button
+            v-if="list.length"
+            class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition"
+            :class="
+              selecting
+                ? 'border-violet-400/50 bg-violet-500/20 text-violet-100'
+                : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-violet-400/40 hover:text-white'
+            "
+            @click="selecting ? exitSelecting() : (selecting = true)"
+          >
+            <CheckSquare :size="12" />
+            {{ selecting ? '退出多选' : '多选' }}
+          </button>
         </div>
       </template>
     </PageHeader>
+
+    <!-- 多选操作栏 -->
+    <div
+      v-if="selecting"
+      class="rise glass sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl border-violet-400/25 bg-violet-500/[0.06] px-3.5 py-2.5"
+    >
+      <button
+        class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+        @click="toggleSelectAll"
+      >
+        <CheckSquare v-if="allSelected" :size="14" />
+        <Square v-else :size="14" />
+        {{ allSelected ? '取消全选' : '全选' }}
+      </button>
+      <button
+        v-if="activeIdsInList.length"
+        class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
+        @click="selectActiveOnly"
+      >
+        只选进行中（{{ activeIdsInList.length }}）
+      </button>
+      <span class="text-xs text-zinc-500">已选 <b class="text-violet-200">{{ selectedCount }}</b> 项</span>
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <button
+          :disabled="batchBusy || !selectedActiveCount"
+          class="flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-100 transition hover:border-rose-400/50 hover:bg-rose-500/25 disabled:opacity-40"
+          :title="selectedActiveCount ? `取消选中的 ${selectedActiveCount} 个进行中任务` : '没有选中进行中的任务'"
+          @click="batchCancel"
+        >
+          <Loader2 v-if="batchBusy" :size="12" class="animate-spin" />
+          <Ban v-else :size="12" />
+          停止下载{{ selectedActiveCount ? `（${selectedActiveCount}）` : '' }}
+        </button>
+        <button
+          :disabled="batchBusy || !selectedRemovableCount"
+          class="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+          :title="selectedRemovableCount ? `清除选中的 ${selectedRemovableCount} 条记录` : '没有选中可清除的记录'"
+          @click="batchDelete"
+        >
+          <Trash2 :size="12" />
+          清除记录{{ selectedRemovableCount ? `（${selectedRemovableCount}）` : '' }}
+        </button>
+      </div>
+    </div>
 
     <div class="rise k-seg">
       <button
@@ -191,8 +331,19 @@ onUnmounted(() => store.stopPolling())
         v-for="task in list"
         :key="task.id"
         class="rise glass rounded-2xl p-3.5 transition hover:border-white/[0.12] sm:p-4"
+        :class="selecting && selected.has(task.id) ? 'border-violet-400/40 bg-violet-500/[0.06]' : ''"
+        @click="selecting ? toggleSelect(task.id) : undefined"
       >
         <div class="flex items-center gap-3.5">
+          <button
+            v-if="selecting"
+            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-white/10 hover:text-white"
+            :title="selected.has(task.id) ? '取消选择' : '选择'"
+            @click="toggleSelect(task.id)"
+          >
+            <CheckSquare v-if="selected.has(task.id)" :size="16" class="text-violet-300" />
+            <Square v-else :size="16" />
+          </button>
           <div class="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-900">
             <img v-if="task.cover" :src="task.cover" class="h-full w-full object-cover" alt="" loading="lazy" />
             <div v-else class="grid h-full w-full place-items-center text-zinc-600"><Music2 :size="17" /></div>
@@ -222,7 +373,7 @@ onUnmounted(() => store.stopPolling())
               v-if="task.status === 'failed'"
               class="grid h-8 w-8 place-items-center rounded-lg text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
               title="重试"
-              @click="retry(task.id)"
+              @click.stop="retry(task.id)"
             >
               <RotateCcw :size="14" />
             </button>
@@ -230,7 +381,7 @@ onUnmounted(() => store.stopPolling())
               v-if="activeStatuses.includes(task.status)"
               class="grid h-8 w-8 place-items-center rounded-lg text-zinc-500 transition hover:bg-rose-500/10 hover:text-rose-300"
               title="取消"
-              @click="cancel(task.id)"
+              @click.stop="cancel(task.id)"
             >
               <X :size="14" />
             </button>
@@ -240,7 +391,7 @@ onUnmounted(() => store.stopPolling())
               v-if="!activeStatuses.includes(task.status)"
               class="grid h-8 w-8 place-items-center rounded-lg text-zinc-600 transition hover:bg-rose-500/10 hover:text-rose-300"
               title="清除这条记录"
-              @click="removeTask(task.id)"
+              @click.stop="removeTask(task.id)"
             >
               <Trash2 :size="14" />
             </button>
