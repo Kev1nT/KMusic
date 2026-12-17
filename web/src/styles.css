@@ -5,7 +5,7 @@
   --color-panel: #0e1016;
   --color-accent: #8b5cf6;
   --color-accent2: #22d3ee;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
 }
 
 @layer base {
@@ -53,7 +53,7 @@
 }
 
 @utility text-gradient {
-  background: linear-gradient(120deg, #c4b5fd 0%, #8b5cf6 40%, #22d3ee 100%);
+  background: linear-gradient(120deg, #64d2ff 0%, #0a84ff 45%, #5e5ce6 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -96,10 +96,10 @@
 
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.35);
+    box-shadow: 0 0 0 0 rgba(10, 132, 255, 0.35);
   }
   70% {
-    box-shadow: 0 0 0 12px rgba(139, 92, 246, 0);
+    box-shadow: 0 0 0 12px rgba(10, 132, 255, 0);
   }
   100% {
     box-shadow: 0 0 0 0 rgba(139, 92, 246, 0);
@@ -674,4 +674,431 @@ html.light .k-btn-ghost:hover {
 }
 html.light .k-toggle-off {
   background: #d4d4d8;
+}
+
+/* ==========================================================================
+   Apple HIG 主题重设计（2026-12-17）
+   依据 Apple Human Interface Guidelines 的 System Colors / Labels / Fills /
+   Separators / Materials。深色 = 默认（:root），浅色 = html.light。
+   ========================================================================== */
+
+:root {
+  /* Apple System Colors — Dark */
+  --apple-blue: #0a84ff;
+  --apple-green: #30d158;
+  --apple-red: #ff453a;
+  --apple-orange: #ff9f0a;
+  --apple-yellow: #ffd60a;
+  --apple-purple: #bf5af2;
+  --apple-teal: #64d2ff;
+  --apple-indigo: #5e5ce6;
+  --apple-pink: #ff375f;
+
+  /* Apple semantic colors — Dark */
+  --apple-bg: #000000;                 /* systemBackground */
+  --apple-card: #1c1c1e;               /* secondarySystemBackground */
+  --apple-card-2: #2c2c2e;             /* tertiarySystemBackground */
+  --apple-label: #ffffff;              /* label */
+  --apple-label-2: rgba(235, 235, 245, 0.6);  /* secondaryLabel */
+  --apple-label-3: rgba(235, 235, 245, 0.3);  /* tertiaryLabel */
+  --apple-label-4: rgba(235, 235, 245, 0.16); /* quaternaryLabel */
+  --apple-separator: rgba(84, 84, 88, 0.6);
+  --apple-opaque-separator: #38383a;
+  --apple-fill: rgba(120, 120, 128, 0.36);          /* systemFill */
+  --apple-fill-2: rgba(120, 120, 128, 0.32);        /* secondarySystemFill */
+  --apple-fill-3: rgba(118, 118, 128, 0.24);        /* tertiarySystemFill */
+  --apple-fill-4: rgba(118, 118, 128, 0.18);        /* quaternarySystemFill */
+  --apple-scrim: rgba(0, 0, 0, 0.6);
+
+  /* Tailwind 中性色阶 → Apple 灰阶（dark） */
+  --color-zinc-50: #ffffff;
+  --color-zinc-100: #ffffff;
+  --color-zinc-200: #f2f2f7;
+  --color-zinc-300: #d1d1d6;
+  --color-zinc-400: #aeaeb2;
+  --color-zinc-500: #8e8e93;
+  --color-zinc-600: #636366;
+  --color-zinc-700: #48484a;
+  --color-zinc-800: #3a3a3c;
+  --color-zinc-900: #2c2c2e;
+  --color-zinc-950: #1c1c1e;
+
+  /* 品牌强调色 → Apple systemBlue；第二个强调色 → systemTeal */
+  --color-accent: #0a84ff;
+  --color-accent2: #64d2ff;
+  --color-ink: #000000;
+
+  /* 彩色色阶 → Apple System Colors（dark） */
+  --color-violet-100: #d6e9ff; --color-violet-200: #a8d1ff; --color-violet-300: #64b5ff;
+  --color-violet-400: #0a84ff; --color-violet-500: #0a84ff; --color-violet-600: #0071e3;
+  --color-cyan-200: #9ae8ff; --color-cyan-300: #64d2ff; --color-cyan-400: #40c8e0;
+  --color-cyan-500: #30b0c7; --color-cyan-900: #0b3a43;
+  --color-rose-100: #ffd9d6; --color-rose-200: #ffb4ae; --color-rose-300: #ff6961;
+  --color-rose-400: #ff453a; --color-rose-500: #ff453a; --color-rose-600: #d70015;
+  --color-emerald-200: #b6f5c5; --color-emerald-300: #5ee089;
+  --color-emerald-400: #30d158; --color-emerald-500: #30d158;
+  --color-amber-100: #ffe7c2; --color-amber-200: #ffd08a; --color-amber-300: #ffb340;
+  --color-amber-400: #ff9f0a; --color-amber-500: #ff9f0a;
+  --color-sky-300: #64d2ff; --color-sky-400: #64d2ff; --color-sky-500: #30b0c7;
+  --color-fuchsia-300: #d7a8ff; --color-fuchsia-400: #bf5af2; --color-fuchsia-500: #bf5af2;
+}
+
+html.light {
+  /* Apple System Colors — Light */
+  --apple-blue: #007aff;
+  --apple-green: #34c759;
+  --apple-red: #ff3b30;
+  --apple-orange: #ff9500;
+  --apple-yellow: #ffcc00;
+  --apple-purple: #af52de;
+  --apple-teal: #30b0c7;
+  --apple-indigo: #5856d6;
+  --apple-pink: #ff2d55;
+
+  /* Apple semantic colors — Light */
+  --apple-bg: #f2f2f7;                 /* systemGroupedBackground */
+  --apple-card: #ffffff;               /* secondarySystemGroupedBackground */
+  --apple-card-2: #ffffff;
+  --apple-label: #000000;
+  --apple-label-2: rgba(60, 60, 67, 0.6);
+  --apple-label-3: rgba(60, 60, 67, 0.3);
+  --apple-label-4: rgba(60, 60, 67, 0.18);
+  --apple-separator: rgba(60, 60, 67, 0.29);
+  --apple-opaque-separator: #c6c6c8;
+  --apple-fill: rgba(120, 120, 128, 0.2);
+  --apple-fill-2: rgba(120, 120, 128, 0.16);
+  --apple-fill-3: rgba(118, 118, 128, 0.12);
+  --apple-fill-4: rgba(116, 116, 128, 0.08);
+  --apple-scrim: rgba(0, 0, 0, 0.3);
+
+  /* Tailwind 中性色阶 → Apple 灰阶（light） */
+  --color-zinc-50: #000000;
+  --color-zinc-100: #1c1c1e;
+  --color-zinc-200: #2c2c2e;
+  --color-zinc-300: #3a3a3c;
+  --color-zinc-400: #48484a;
+  --color-zinc-500: #636366;
+  --color-zinc-600: #7c7c82;
+  --color-zinc-700: #aeaeb2;
+  --color-zinc-800: #d1d1d6;
+  --color-zinc-900: #e5e5ea;
+  --color-zinc-950: #f2f2f7;
+  --color-white: #000000;
+  --color-black: #ffffff;
+  --color-accent: #007aff;
+  --color-accent2: #30b0c7;
+  --color-ink: #f2f2f7;
+
+  /* 彩色色阶 → Apple System Colors（light） */
+  --color-violet-100: #dbe9ff; --color-violet-200: #0057b8; --color-violet-300: #0066cc;
+  --color-violet-400: #007aff; --color-violet-500: #007aff; --color-violet-600: #0062cc;
+  --color-cyan-200: #b8e8f0; --color-cyan-300: #0e7c8f; --color-cyan-400: #30b0c7;
+  --color-cyan-500: #1e97ab; --color-cyan-900: #e0f4f8;
+  --color-rose-100: #ffe5e3; --color-rose-200: #ffc8c4; --color-rose-300: #d70015;
+  --color-rose-400: #ff3b30; --color-rose-500: #ff3b30; --color-rose-600: #c4000f;
+  --color-emerald-200: #c9f6d5; --color-emerald-300: #1b8f3c;
+  --color-emerald-400: #34c759; --color-emerald-500: #34c759;
+  --color-amber-100: #fff0d6; --color-amber-200: #ffe0b0; --color-amber-300: #b35000;
+  --color-amber-400: #ff9500; --color-amber-500: #ff9500;
+  --color-sky-300: #0e7c8f; --color-sky-400: #30b0c7; --color-sky-500: #1e97ab;
+  --color-fuchsia-300: #8f2fbf; --color-fuchsia-400: #af52de; --color-fuchsia-500: #af52de;
+}
+
+/* ---------- 基础（体感 Apple：系统字体、label 色、grouped 背景） ---------- */
+body {
+  color: var(--apple-label);
+  letter-spacing: -0.011em;
+}
+html.light body {
+  background: var(--apple-bg);
+  color: var(--apple-label);
+}
+::selection {
+  background: rgba(10, 132, 255, 0.30);
+}
+
+/* ---------- 卡片：secondarySystemBackground，无重阴影 ---------- */
+.k-card,
+.k-tile {
+  border-radius: 1.125rem;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--apple-card);
+  box-shadow: none;
+}
+html.light .k-card,
+html.light .k-tile {
+  border-color: rgba(60, 60, 67, 0.12);
+  background: var(--apple-card);
+  box-shadow: none;
+}
+.k-tile:hover {
+  background: color-mix(in srgb, var(--apple-card) 92%, var(--apple-label) 8%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html.light .k-tile:hover {
+  background: #f7f7fa;
+  border-color: rgba(60, 60, 67, 0.18);
+}
+
+/* ---------- 标题 / 小标签（Apple Typography：Large Title / Footnote） ---------- */
+.k-page-title {
+  font-size: clamp(1.75rem, 2.6vw, 2.125rem);
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.12;
+  color: var(--apple-label);
+}
+html.light .k-page-title {
+  color: var(--apple-label);
+}
+.k-label {
+  color: var(--apple-label-2);
+  letter-spacing: 0.12em;
+}
+html.light .k-label {
+  color: var(--apple-label-2);
+}
+
+/* ---------- 按钮：Apple 填充式（systemBlue） + 灰底次按钮 ---------- */
+.k-btn-primary,
+html.light .k-btn-primary {
+  background: var(--apple-blue);
+  color: #ffffff;
+  font-weight: 600;
+}
+.k-btn-primary:hover,
+html.light .k-btn-primary:hover {
+  background: var(--apple-blue);
+  filter: brightness(1.1);
+}
+.k-btn-primary:active,
+html.light .k-btn-primary:active {
+  background: var(--apple-blue);
+  filter: brightness(0.92);
+}
+.k-btn-ghost,
+html.light .k-btn-ghost {
+  border-color: transparent;
+  background: var(--apple-fill-3);
+  color: var(--apple-label);
+}
+.k-btn-ghost:hover,
+html.light .k-btn-ghost:hover {
+  background: var(--apple-fill-2);
+  border-color: transparent;
+  color: var(--apple-label);
+}
+
+/* ---------- 图标按钮 / 药丸 ---------- */
+.k-icon-btn {
+  border-color: transparent;
+  background: var(--apple-fill-4);
+  color: var(--apple-label-2);
+}
+.k-icon-btn:hover {
+  background: var(--apple-fill-3);
+  color: var(--apple-label);
+  border-color: transparent;
+}
+.k-pill {
+  border-color: transparent;
+  background: var(--apple-fill-4);
+  color: var(--apple-label-2);
+}
+.k-pill:hover {
+  background: var(--apple-fill-3);
+  color: var(--apple-label);
+  border-color: transparent;
+}
+.k-pill-active,
+.k-pill-active:hover {
+  background: var(--apple-blue);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* ---------- 输入框：tertiarySystemFill，聚焦系统蓝环 ---------- */
+.k-input {
+  border-color: transparent;
+  background: var(--apple-fill-3);
+  color: var(--apple-label);
+}
+.k-input::placeholder {
+  color: var(--apple-label-3);
+}
+.k-input:focus {
+  border-color: var(--apple-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--apple-blue) 22%, transparent);
+}
+html.light .k-input {
+  background: var(--apple-fill-3);
+  color: var(--apple-label);
+}
+
+/* ---------- 分段控件：iOS segmented control ---------- */
+.k-seg,
+html.light .k-seg {
+  border-color: transparent;
+  background: var(--apple-fill-3);
+}
+.k-seg-item {
+  color: var(--apple-label-2);
+}
+html.light .k-seg-item {
+  color: var(--apple-label-2);
+}
+.k-seg-item:hover {
+  color: var(--apple-label);
+}
+html.light .k-seg-item:hover {
+  color: var(--apple-label);
+}
+.k-seg-active,
+html.light .k-seg-active {
+  background: var(--apple-card);
+  color: var(--apple-label);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+/* ---------- 开关：iOS 绿色开关 ---------- */
+.k-toggle-on,
+html.light .k-toggle-on {
+  background: var(--apple-green);
+}
+.k-toggle-off,
+html.light .k-toggle-off {
+  background: var(--apple-fill-2);
+}
+
+/* ---------- 搜索框：Apple 搜索栏（tertiarySystemFill） ---------- */
+.k-searchbar {
+  border-color: transparent;
+  background: var(--apple-fill-3);
+}
+.k-searchbar:focus-within {
+  border-color: var(--apple-blue);
+  background: var(--apple-fill-3);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--apple-blue) 22%, transparent);
+}
+html.light .k-searchbar {
+  border-color: transparent;
+  background: var(--apple-fill-3);
+}
+html.light .k-searchbar:focus-within {
+  border-color: var(--apple-blue);
+  background: var(--apple-fill-3);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--apple-blue) 22%, transparent);
+}
+.k-searchbar-icon {
+  color: var(--apple-label-2);
+}
+.k-searchbar:focus-within .k-searchbar-icon {
+  color: var(--apple-label);
+}
+.k-searchbar-input {
+  color: var(--apple-label);
+}
+.k-searchbar-input::placeholder {
+  color: var(--apple-label-3);
+}
+html.light .k-searchbar-input {
+  color: var(--apple-label);
+}
+html.light .k-searchbar-input::placeholder {
+  color: var(--apple-label-3);
+}
+.k-searchbar-btn,
+html.light .k-searchbar-btn {
+  background: var(--apple-blue);
+  color: #ffffff;
+}
+.k-searchbar-btn:hover,
+html.light .k-searchbar-btn:hover {
+  background: var(--apple-blue);
+  filter: brightness(1.1);
+}
+.k-searchbar-btn:disabled,
+.k-searchbar-btn:disabled:hover,
+html.light .k-searchbar-btn:disabled,
+html.light .k-searchbar-btn:disabled:hover {
+  background: var(--apple-fill-3);
+  color: var(--apple-label-3);
+  filter: none;
+}
+
+/* ---------- 面板 / 遮罩 / 应用底 ---------- */
+.k-panel-dark,
+html.light .k-panel-dark {
+  background-color: var(--apple-card) !important;
+}
+.k-overlay-dark,
+html.light .k-overlay-dark {
+  background-color: var(--apple-scrim) !important;
+}
+html.light .k-app-backdrop {
+  background: var(--apple-bg);
+}
+.k-app-backdrop {
+  background: var(--apple-bg);
+}
+html.light .k-mobile-capsule {
+  border-color: rgba(60, 60, 67, 0.16) !important;
+  background-color: rgba(255, 255, 255, 0.86) !important;
+  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* ---------- 原生控件与滚动条（Apple 深/浅） ---------- */
+select {
+  background-color: var(--apple-card-2) !important;
+  color: var(--apple-label) !important;
+  border-color: var(--apple-separator) !important;
+}
+select option,
+select optgroup {
+  background-color: var(--apple-card-2) !important;
+  color: var(--apple-label) !important;
+}
+select:focus {
+  border-color: var(--apple-blue) !important;
+}
+html.light select {
+  background-color: #ffffff !important;
+  color: var(--apple-label) !important;
+  border-color: var(--apple-separator) !important;
+}
+html.light select option,
+html.light select optgroup {
+  background-color: #ffffff !important;
+  color: var(--apple-label) !important;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.24);
+  background-clip: content-box;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.22);
+  background-clip: content-box;
+}
+.skeleton {
+  background: var(--apple-fill-3);
+}
+.skeleton::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+}
+
+/* ---------- 筛选 chip 选中态（Apple tinted control） ---------- */
+.k-chip-active {
+  border-color: transparent !important;
+  background: var(--apple-blue) !important;
+  color: #ffffff !important;
+}
+.k-chip-active:hover {
+  color: #ffffff !important;
+}
+
+/* 桌面端内容卡片：与左侧/顶部外壳做色差（light=#fff vs #F2F2F7，dark=#1C1C1E vs #000） */
+@media (min-width: 1024px) {
+  .k-frame-card {
+    background-color: var(--apple-card);
+  }
 }

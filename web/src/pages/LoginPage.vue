@@ -33,9 +33,7 @@ async function submit() {
     <div class="grid w-full max-w-5xl overflow-hidden rounded-[32px] lg:min-h-[560px] border border-white/10 bg-white/[0.03] shadow-2xl shadow-black/60 backdrop-blur-2xl lg:grid-cols-2">
       <div class="relative hidden flex-col justify-between p-10 lg:flex">
         <div class="flex items-center gap-3">
-          <div class="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-cyan-400 shadow-lg shadow-violet-500/30">
-            <Disc3 :size="23" class="text-white" />
-          </div>
+          <img src="/logo.webp" alt="KMusic" class="h-11 w-11 shrink-0 rounded-2xl object-cover" />
           <div>
             <p class="text-base font-semibold">KMusic</p>
             <p class="text-[11px] text-zinc-500">Self-hosted · Lossless</p>
@@ -62,9 +60,7 @@ async function submit() {
 
       <div class="flex flex-col justify-center border-t border-white/[0.06] p-8 sm:p-12 lg:border-l lg:border-t-0">
         <div class="mb-8 flex items-center gap-3 lg:hidden">
-          <div class="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-cyan-400">
-            <Disc3 :size="20" class="text-white" />
-          </div>
+          <img src="/logo.webp" alt="KMusic" class="h-10 w-10 shrink-0 rounded-2xl object-cover" />
           <p class="text-base font-semibold">KMusic</p>
         </div>
 

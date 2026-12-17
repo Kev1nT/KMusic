@@ -149,11 +149,7 @@ onUnmounted(() => {
     <div class="lg:flex lg:h-full">
     <!-- 桌面图标 rail -->
     <aside class="hidden w-[76px] shrink-0 flex-col items-center py-5 lg:flex">
-      <RouterLink to="/" class="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-cyan-400 shadow-lg shadow-violet-500/30">
-        <Disc3 :size="22" class="text-white" />
-      </RouterLink>
-
-      <nav class="mt-7 flex flex-1 flex-col items-center gap-1.5">
+      <nav class="flex flex-1 flex-col items-center gap-1.5">
         <template v-for="(item, i) in nav" :key="item.name">
           <div v-if="i > 0 && nav[i - 1].group !== item.group" class="my-2 h-px w-8 bg-white/[0.07]" />
           <RouterLink
@@ -165,7 +161,7 @@ onUnmounted(() => {
               v-if="active === item.name"
               class="absolute -left-[18px] h-6 w-1 rounded-full bg-gradient-to-b from-violet-400 to-cyan-400"
             />
-            <component :is="item.icon" :size="20" :class="active === item.name ? 'text-violet-200' : ''" />
+            <component :is="item.icon" :size="20" :class="active === item.name ? 'text-white' : ''" />
             <span
               v-if="item.name === 'tasks' && activeTasks"
               class="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-violet-500 px-1 text-[9px] font-bold text-white"
@@ -188,11 +184,9 @@ onUnmounted(() => {
     <div class="flex min-w-0 flex-1 flex-col lg:h-full lg:pb-3 lg:pr-3">
     <!-- 移动端顶栏 -->
     <header class="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] k-panel-dark px-4 py-3 backdrop-blur-xl lg:hidden">
-      <div class="flex items-center gap-2.5">
-        <div class="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400">
-          <Disc3 :size="17" class="text-white" />
-        </div>
-        <span class="text-sm font-semibold tracking-tight">{{ pageTitle }}</span>
+      <div class="flex items-center gap-2">
+        <img src="/logo.webp" alt="KMusic" class="h-8 w-8 shrink-0 rounded-xl object-cover" />
+        <span class="text-[17px] font-semibold tracking-tight">{{ pageTitle }}</span>
       </div>
       <div class="flex items-center gap-2">
         <button class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-400" @click="cmdk?.show()">
@@ -214,7 +208,10 @@ onUnmounted(() => {
 
     <!-- 桌面顶栏：与左侧 rail 同底色、无分隔，连成一体 -->
     <header class="z-30 hidden shrink-0 items-center gap-3 px-5 py-2.5 lg:flex">
-      <h2 class="text-sm font-semibold tracking-tight text-zinc-300">{{ pageTitle }}</h2>
+      <RouterLink to="/" class="flex shrink-0 items-center gap-2" aria-label="KMusic 首页">
+        <img src="/logo.webp" alt="KMusic" class="h-9 w-9 rounded-xl object-cover" />
+        <h2 class="text-[18px] font-semibold tracking-tight text-zinc-300">{{ pageTitle }}</h2>
+      </RouterLink>
       <button
         class="ml-auto flex w-72 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-zinc-500 transition hover:border-white/15 hover:bg-white/[0.05]"
         @click="cmdk?.show()"
@@ -250,7 +247,7 @@ onUnmounted(() => {
     </header>
 
     <!-- 桌面：右侧圆角内容卡片 -->
-    <div class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:rounded-3xl lg:border lg:border-white/[0.08] lg:k-panel-dark lg:backdrop-blur-2xl">
+    <div class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:rounded-3xl lg:border lg:border-white/[0.08] k-frame-card lg:backdrop-blur-2xl">
     <main ref="scroller" class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
       <div class="mx-auto w-full max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:px-6 lg:pt-6 lg:pb-28">
         <RouterView />

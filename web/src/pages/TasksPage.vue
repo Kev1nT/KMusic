@@ -289,7 +289,7 @@ onUnmounted(() => store.stopPolling())
             class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition"
             :class="
               selecting
-                ? 'border-violet-400/50 bg-violet-500/20 text-violet-100'
+                ? 'k-chip-active'
                 : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-violet-400/40 hover:text-white'
             "
             @click="selecting ? exitSelecting() : (selecting = true)"
@@ -363,7 +363,7 @@ onUnmounted(() => store.stopPolling())
         <span class="text-[11px] text-zinc-600">平台</span>
         <button
           class="rounded-full border px-2.5 py-1 text-[11px] transition"
-          :class="providerFilter === 'all' ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          :class="providerFilter === 'all' ? 'k-chip-active' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
           @click="providerFilter = 'all'"
         >
           全部
@@ -372,7 +372,7 @@ onUnmounted(() => store.stopPolling())
           v-for="p in providerOptions"
           :key="p.id"
           class="rounded-full border px-2.5 py-1 text-[11px] transition"
-          :class="providerFilter === p.id ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          :class="providerFilter === p.id ? 'k-chip-active' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
           @click="providerFilter = p.id"
         >
           {{ p.label }} <span class="text-[10px] opacity-60">{{ p.count }}</span>
@@ -382,7 +382,7 @@ onUnmounted(() => store.stopPolling())
         <span class="text-[11px] text-zinc-600">音质</span>
         <button
           class="rounded-full border px-2.5 py-1 text-[11px] transition"
-          :class="qualityFilter === 'all' ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          :class="qualityFilter === 'all' ? 'k-chip-active' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
           @click="qualityFilter = 'all'"
         >
           全部
@@ -391,7 +391,7 @@ onUnmounted(() => store.stopPolling())
           v-for="q in qualityOptions"
           :key="q.id"
           class="rounded-full border px-2.5 py-1 text-[11px] transition"
-          :class="qualityFilter === q.id ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          :class="qualityFilter === q.id ? 'k-chip-active' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
           @click="qualityFilter = q.id"
         >
           {{ q.label }} <span class="text-[10px] opacity-60">{{ q.count }}</span>

@@ -197,7 +197,7 @@ onMounted(() => {
             v-for="p in providerTabs"
             :key="p.id"
             class="rounded-lg px-2.5 py-1.5 text-xs transition"
-            :class="provider === p.id ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500 hover:text-zinc-300'"
+            :class="provider === p.id ? 'k-chip-active' : 'text-zinc-500 hover:text-zinc-300'"
             @click="switchProvider(p.id)"
           >
             {{ p.label }}

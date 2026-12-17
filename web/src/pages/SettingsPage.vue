@@ -199,7 +199,7 @@ onMounted(async () => {
                 v-for="q in ([['hires', 'Hi-Res'], ['flac', '无损'], ['320', '320K'], ['128', '128K']] as const)"
                 :key="q[0]"
                 class="rounded-xl border px-2 py-2.5 text-xs transition"
-                :class="form.quality === q[0] ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/20'"
+                :class="form.quality === q[0] ? 'k-chip-active' : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/20'"
                 @click="form.quality = q[0] as Quality"
               >{{ q[1] }}</button>
             </div>
@@ -312,7 +312,7 @@ onMounted(async () => {
                 v-for="size in [500, 800, 1200, 1500]"
                 :key="size"
                 class="rounded-lg border px-2 py-1.5 text-[11px] transition"
-                :class="form.coverSize === size ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/10 bg-white/[0.03] text-zinc-400'"
+                :class="form.coverSize === size ? 'k-chip-active' : 'border-white/10 bg-white/[0.03] text-zinc-400'"
                 @click="form.coverSize = size"
               >{{ size }}px</button>
             </div>
