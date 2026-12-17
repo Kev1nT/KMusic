@@ -32,6 +32,10 @@ export interface Settings {
   appleEmbedLyric: boolean
   appleSaveLrc: boolean
   appleCoverSize: string
+  // Spotify Web API（Client Credentials）
+  spotifyClientId: string
+  spotifyClientSecret: string
+  spotifyMarket: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -63,6 +67,9 @@ export const DEFAULT_SETTINGS: Settings = {
   appleEmbedLyric: true,
   appleSaveLrc: true,
   appleCoverSize: '3000x3000',
+  spotifyClientId: '',
+  spotifyClientSecret: '',
+  spotifyMarket: process.env.SPOTIFY_MARKET || 'US',
 }
 
 export function getSettings(): Settings {

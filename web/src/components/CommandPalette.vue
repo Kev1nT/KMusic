@@ -10,6 +10,7 @@ import {
   Library,
   Users,
   Settings,
+  UserRound,
   CornerDownLeft,
 } from 'lucide-vue-next'
 
@@ -27,6 +28,7 @@ const navItems = [
   { key: 'tasks', label: '下载任务', icon: ArrowDownToLine },
   { key: 'library', label: '媒体库', icon: Library },
   { key: 'accounts', label: '账号', icon: Users },
+  { key: 'profile', label: '个人中心', icon: UserRound },
   { key: 'settings', label: '设置', icon: Settings },
 ]
 

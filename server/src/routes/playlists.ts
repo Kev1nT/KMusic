@@ -31,11 +31,14 @@ export function registerPlaylistRoutes(app: FastifyInstance) {
     let provider = body.provider
     let playlistId = ''
     const urlMatch = input.match(/(?:playlist|album)\/([A-Za-z0-9]+)/i)
+    const uriMatch = input.match(/spotify:playlist:([A-Za-z0-9]+)/i)
     const idParam = input.match(/[?&](?:id|disstid)=([A-Za-z0-9]+)/i)
     if (/y\.qq\.com|qq\.com/i.test(input)) provider = 'qq'
     else if (/music\.163\.com|163cn\.tv/i.test(input)) provider = 'netease'
     else if (/qishui|douyin/i.test(input)) provider = 'qishui'
-    if (urlMatch) playlistId = urlMatch[1]
+    else if (/spotify\.com|^spotify:/i.test(input)) provider = 'spotify'
+    if (uriMatch) playlistId = uriMatch[1]
+    else if (urlMatch) playlistId = urlMatch[1]
     else if (idParam) playlistId = idParam[1]
     else if (/^[A-Za-z0-9]+$/.test(input)) playlistId = input
     if (!playlistId) return reply.code(400).send({ error: '无法识别歌单 ID，请检查链接' })
@@ -43,7 +46,24 @@ export function registerPlaylistRoutes(app: FastifyInstance) {
       const account = body.accountId ? getAccount(body.accountId) : undefined
       provider = account?.provider || 'qq'
     }
-    if (!['qq', 'netease', 'qishui'].includes(provider)) return reply.code(400).send({ error: '不支持的平台' })
+    if (!['qq', 'netease', 'qishui', 'spotify'].includes(provider)) return reply.code(400).send({ error: '不支持的平台' })
+
+    if (provider === 'spotify') {
+      try {
+        const playlist = await getProvider('spotify').playlist(playlistId)
+        const settings = getSettings()
+        return {
+          playlist: {
+            id: playlistId,
+            ...playlist,
+            tracks: annotateBlocked(withCoverSize(playlist.tracks, settings.coverSize), settings.blockWords),
+          },
+        }
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : '读取 Spotify 歌单失败' })
+      }
+    }
+
     const account =
       (body.accountId ? getAccount(body.accountId) : undefined) ||
       getDefaultAccount(provider) ||

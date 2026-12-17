@@ -16,6 +16,7 @@ import {
   Terminal,
   Sun,
   Moon,
+  UserRound,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -45,6 +46,7 @@ const nav = [
   { name: 'playlists', label: '歌单', icon: ListMusic, group: 1 },
   { name: 'tasks', label: '下载', icon: ArrowDownToLine, group: 1 },
   { name: 'accounts', label: '账号', icon: Users, group: 2 },
+  { name: 'profile', label: '个人中心', icon: UserRound, group: 2 },
   { name: 'settings', label: '设置', icon: Settings, group: 2 },
 ]
 /** 移动端左侧胶囊的功能入口（搜索单独做成右侧圆球） */
@@ -101,6 +103,8 @@ const collapsedIcon = computed(() => {
 })
 const account = computed(() => app.defaultAccount)
 const accountAvatarUrl = computed(() => accountAvatar(account.value))
+const profileName = computed(() => app.profile?.displayName || app.profile?.username || '个人中心')
+const profileAvatar = computed(() => app.profile?.avatar || '')
 const activeTasks = computed(() => app.stats?.active || 0)
 const titleMap: Record<string, string> = {
   dashboard: '首页',
@@ -111,6 +115,7 @@ const titleMap: Record<string, string> = {
   tasks: '下载任务',
   accounts: '账号',
   settings: '设置',
+  profile: '个人中心',
   album: '专辑',
   artist: '艺术家',
 }
@@ -127,6 +132,7 @@ function onCapsuleItemClick(name: string, e: MouseEvent) {
 onMounted(() => {
   app.loadAccounts().catch(() => {})
   app.loadStats().catch(() => {})
+  app.loadProfile().catch(() => {})
   lastScrollY = currentScrollTop()
   window.addEventListener('scroll', onWindowScroll, { passive: true })
   scroller.value?.addEventListener('scroll', onWindowScroll, { passive: true })
@@ -199,6 +205,10 @@ onUnmounted(() => {
         <button class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-400" title="程序日志" @click="logOpen = true">
           <Terminal :size="15" />
         </button>
+        <RouterLink to="/profile" class="grid h-8 w-8 place-items-center overflow-hidden rounded-full border border-white/10 bg-white/5">
+          <img v-if="profileAvatar" :src="profileAvatar" class="h-8 w-8 rounded-full object-cover" alt="" />
+          <UserRound v-else :size="15" class="text-zinc-400" />
+        </RouterLink>
         <RouterLink to="/accounts" class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5">
           <img v-if="accountAvatarUrl" :src="accountAvatarUrl" class="h-8 w-8 rounded-full object-cover" alt="" @error="handleAvatarError(account, $event)" />
           <Users v-else :size="15" class="text-zinc-400" />
@@ -239,10 +249,10 @@ onUnmounted(() => {
         <ArrowDownToLine :size="16" />
         <span v-if="activeTasks" class="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-violet-500 px-1 text-[9px] font-bold text-white">{{ activeTasks }}</span>
       </RouterLink>
-      <RouterLink to="/accounts" class="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-2 py-1.5 transition hover:border-white/20">
-        <img v-if="accountAvatarUrl" :src="accountAvatarUrl" class="h-6 w-6 rounded-full object-cover ring-1 ring-white/15" alt="" @error="handleAvatarError(account, $event)" />
-        <div v-else class="grid h-6 w-6 place-items-center rounded-full bg-zinc-800 text-zinc-400"><Users :size="13" /></div>
-        <span class="max-w-24 truncate text-[11px] text-zinc-300">{{ account?.alias || account?.nickname || '未绑定' }}</span>
+      <RouterLink to="/profile" class="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-2 py-1.5 transition hover:border-white/20">
+        <img v-if="profileAvatar" :src="profileAvatar" class="h-6 w-6 rounded-full object-cover ring-1 ring-white/15" alt="" />
+        <div v-else class="grid h-6 w-6 place-items-center rounded-full bg-zinc-800 text-zinc-400"><UserRound :size="13" /></div>
+        <span class="max-w-24 truncate text-[11px] text-zinc-300">{{ profileName }}</span>
       </RouterLink>
     </header>
 

@@ -59,6 +59,14 @@ export interface ArtistDetail extends ArtistSummary {
   albums: AlbumSummary[]
 }
 
+export interface UserProfile {
+  username: string
+  displayName: string
+  bio: string
+  avatar: string
+  hasCustomPassword: boolean
+}
+
 export interface Account {
   id: number
   provider: string
@@ -125,6 +133,9 @@ export interface Settings {
   appleEmbedLyric: boolean
   appleSaveLrc: boolean
   appleCoverSize: string
+  spotifyClientId: string
+  spotifyClientSecret: string
+  spotifyMarket: string
 }
 
 const TOKEN_KEY = 'sq_token'

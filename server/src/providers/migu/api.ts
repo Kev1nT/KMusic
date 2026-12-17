@@ -1,4 +1,6 @@
+import crypto from 'node:crypto'
 import { fetchJson, HttpError, sleep, UA } from '../../util/http.js'
+import { logEvent } from '../../logger.js'
 import { resizeCover } from '../../util/covers.js'
 import type { AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, Quality, Track } from '../../types.js'
 
@@ -258,6 +260,8 @@ export async function getUserPlaylists() {
 const MIGU_PASSPORT = 'https://passport.migu.cn'
 const MIGU_SOURCEID = '220001'
 const MIGU_USERINFO_URL = 'https://app.c.nf.migu.cn/pc/user/h5/queryUserInfo/v1.0'
+const MIGU_USERINFO_URL_ALT = 'https://app.u.nf.migu.cn/pc/user/h5/queryUserInfo/v1.0'
+const MIGU_TOKEN_VALIDATE_URL = 'https://c.musicapp.migu.cn/user/h5/token-validate/v3.0'
 
 export interface MiguQrCheck {
   status: 'waiting' | 'scanned' | 'expired' | 'confirmed'
@@ -301,23 +305,73 @@ export async function qrCreate(): Promise<{ key: string; qr: string }> {
 }
 
 async function miguUserInfo(cookie: string) {
-  try {
-    const res = await fetch(MIGU_USERINFO_URL, {
-      headers: { 'User-Agent': UA, Cookie: cookie },
-    })
-    const data = (await res.json()) as any
-    const u = data?.userInfoItem
-    if (u?.userId) {
-      return {
-        uid: String(u.userId),
-        nickname: String(u.nickName || '').trim() || `咪咕 ${u.userId}`,
-        avatar: String(u.smallIcon || ''),
+  for (const url of [MIGU_USERINFO_URL, MIGU_USERINFO_URL_ALT]) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': UA,
+          Cookie: cookie,
+          channel: '014X031',
+          Referer: 'https://music.migu.cn/',
+        },
+      })
+      const data = (await res.json()) as any
+      const u = data?.userInfoItem || data?.data?.userInfoItem || data?.data
+      if (u?.userId) {
+        return {
+          uid: String(u.userId),
+          nickname: String(u.nickName || '').trim() || `咪咕 ${u.userId}`,
+          avatar: String(u.bigIcon || u.middleIcon || u.smallIcon || ''),
+        }
       }
+    } catch {
+      /* 用户信息拿不到不影响登录，接着试下一个地址 */
     }
-  } catch {
-    /* 用户信息拿不到不影响登录 */
   }
   return null
+}
+
+/**
+ * 扫码通过后 passport 返回的是一次性短 token，**不是**登录 Cookie。
+ * 必须拿它去 token-validate 换 pacmtoken，后续所有咪咕接口才认。
+ * 成功时 pacmtoken 在响应头（或 Set-Cookie / JSON data）里。
+ */
+async function exchangeLoginToken(loginToken: string): Promise<string> {
+  const token = String(loginToken || '').trim().replace(/^Bearer\s+/i, '')
+  if (!token) throw new HttpError('咪咕登录令牌为空', 502)
+  const qs = new URLSearchParams({
+    token,
+    type: '2',
+    sourceId: '220029',
+    activityId: 'MUSIC-WWW',
+  })
+  const res = await fetch(`${MIGU_TOKEN_VALIDATE_URL}?${qs.toString()}`, {
+    headers: {
+      'User-Agent': UA,
+      Accept: 'application/json, text/plain, */*',
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+      Origin: 'https://music.migu.cn',
+      Referer: 'https://music.migu.cn/',
+      deviceId: crypto.randomUUID(),
+      Cookie: 'idmpauth=true@passport.migu.cn',
+    },
+    signal: AbortSignal.timeout(15000),
+  })
+  let data: any = null
+  try {
+    data = await res.json()
+  } catch {
+    /* ignore */
+  }
+  if (data?.code && String(data.code) !== '000000') {
+    throw new HttpError(`咪咕登录令牌校验失败：${data.info || data.code}`, 502)
+  }
+  const fromHeader = res.headers.get('pacmtoken') || ''
+  const fromCookies = collectSetCookies(res)['pacmtoken'] || ''
+  const fromBody = String(data?.data?.pacmtoken || data?.data?.pacToken || '')
+  const pacmtoken = (fromHeader || fromCookies || fromBody).trim()
+  if (!pacmtoken) throw new HttpError('咪咕登录成功但没有换来 pacmtoken', 502)
+  return pacmtoken
 }
 
 export async function qrCheck(key: string): Promise<MiguQrCheck> {
@@ -333,9 +387,20 @@ export async function qrCheck(key: string): Promise<MiguQrCheck> {
     const token = String(data.result.token)
     const redirect = String(data.result.redirectURL || data.result.redirectUrl || '')
     const cookieParts: Record<string, string>[] = [collectSetCookies(res)]
+    // 关键：passport 的 token 只是短时登录令牌，要换成 pacmtoken 才是登录态
+    try {
+      const pacmtoken = await exchangeLoginToken(token)
+      cookieParts.push({ pacmtoken })
+    } catch (err) {
+      // 换 token 失败时仍试一下旧的 redirect 流程
+      logEvent('warn', '咪咕', '登录令牌 token-validate 失败', err instanceof Error ? err.message : String(err))
+    }
     if (redirect) {
       try {
-        const cr = await fetch(`${redirect}?token=${encodeURIComponent(token)}`, {
+        const target = redirect.includes('?')
+          ? `${redirect}&token=${encodeURIComponent(token)}`
+          : `${redirect}?token=${encodeURIComponent(token)}`
+        const cr = await fetch(target, {
           headers: { 'User-Agent': UA, Referer: 'https://passport.migu.cn/' },
           redirect: 'manual',
         })

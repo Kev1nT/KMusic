@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from '../settings.js'
+import { spotifyConfigured } from '../providers/spotify/api.js'
 
 const settingsSchema = z.object({
   libraryPath: z.string().min(1).optional(),
@@ -32,10 +33,13 @@ const settingsSchema = z.object({
   appleEmbedLyric: z.boolean().optional(),
   appleSaveLrc: z.boolean().optional(),
   appleCoverSize: z.string().min(1).optional(),
+  spotifyClientId: z.string().max(200).optional(),
+  spotifyClientSecret: z.string().max(200).optional(),
+  spotifyMarket: z.string().length(2).optional(),
 })
 
 export function registerSettingsRoutes(app: FastifyInstance) {
-  app.get('/api/settings', async () => ({ settings: getSettings(), defaults: DEFAULT_SETTINGS }))
+  app.get('/api/settings', async () => ({ settings: getSettings(), defaults: DEFAULT_SETTINGS, spotifyConfigured: spotifyConfigured() }))
 
   app.put('/api/settings', async (req, reply) => {
     const parsed = settingsSchema.safeParse(req.body)
@@ -53,6 +57,6 @@ export function registerSettingsRoutes(app: FastifyInstance) {
     if (patch.template && !patch.template.includes('{title}')) {
       return reply.code(400).send({ error: '命名模板必须包含 {title}' })
     }
-    return { settings: saveSettings(patch) }
+    return { settings: saveSettings(patch), spotifyConfigured: spotifyConfigured() }
   })
 }

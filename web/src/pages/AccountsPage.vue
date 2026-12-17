@@ -60,6 +60,17 @@ const QR_WAITING_HINT: Record<string, string> = {
   kuwo: '请使用酷我音乐 App 扫码',
   migu: '请使用咪咕音乐 App 扫码',
   kugou: '请使用酷狗音乐 App 扫码',
+  kugou_lite: '请使用酷狗音乐概念版 App 扫码',
+}
+
+/** 后端有时把原始状态码（waiting / scanned…）塞进 message，直接显示英文很难看，这里过滤掉 */
+function qrSubMessage(status: string, message?: string): string {
+  const raw = String(message || '').trim()
+  if (!raw) return '扫码后账号会自动出现在列表里'
+  if (['waiting', 'scanned', 'confirmed', 'expired', 'error', 'ok'].includes(raw.toLowerCase())) {
+    return status === 'expired' ? '请点击下方按钮刷新二维码' : '扫码后账号会自动出现在列表里'
+  }
+  return raw
 }
 
 function qrMessage(status: string): string {
@@ -307,18 +318,18 @@ async function remove(id: number) {
     <Teleport to="body">
       <Transition name="fade">
         <div v-if="open" class="fixed inset-0 z-[70] flex items-end justify-center k-overlay-dark p-0 backdrop-blur-sm sm:items-center sm:p-6" @click.self="open = false">
-          <div class="w-full max-w-lg overflow-hidden rounded-t-3xl border border-white/10 k-panel-dark shadow-2xl sm:rounded-3xl">
+          <div class="w-full max-w-2xl overflow-hidden rounded-t-3xl border border-white/10 k-panel-dark shadow-2xl sm:rounded-3xl">
             <div class="space-y-2.5 border-b border-white/[0.06] px-5 py-3.5">
-              <div class="flex items-center justify-between">
-                <div class="flex gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex min-w-0 flex-1 flex-wrap gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
                   <button
                     v-for="p in loginProviders"
                     :key="p.id"
-                    class="rounded-lg px-3 py-1.5 text-xs transition"
+                    class="whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs transition"
                     :class="provider === p.id ? 'k-chip-active' : 'text-zinc-500 hover:text-zinc-300'"
                     @click="selectProvider(p.id)"
                   >
-                    {{ p.full }}
+                    {{ p.short }}
                   </button>
                 </div>
                 <button class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200" @click="open = false">
@@ -349,7 +360,7 @@ async function remove(id: number) {
                   <p class="mt-4 text-sm text-zinc-300">
                     {{ qr ? qrMessage(qr.status) : '点击下方按钮获取二维码' }}
                   </p>
-                  <p class="mt-1 text-xs text-zinc-600">{{ qr?.message || '扫码后账号会自动出现在列表里' }}</p>
+                  <p class="mt-1 text-xs text-zinc-600">{{ qr ? qrSubMessage(qr.status, qr.message) : '扫码后账号会自动出现在列表里' }}</p>
                   <button
                     class="mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-2 text-xs text-zinc-200 transition hover:border-violet-400/40 disabled:opacity-50"
                     :disabled="qrLoading"
@@ -362,7 +373,7 @@ async function remove(id: number) {
                 </div>
                 <p class="mt-5 flex items-start gap-2 text-[11px] leading-relaxed text-zinc-600">
                   <ShieldCheck :size="13" class="mt-0.5 shrink-0" />
-                  扫码由{{ provider === 'qq' ? '腾讯' : provider === 'netease' ? '网易云' : '抖音' }}官方登录页完成，我们只保存登录后的 Cookie，并加密存储在本机。
+                  扫码由{{ provider === 'qq' ? '腾讯' : provider === 'netease' ? '网易云' : provider === 'kugou' || provider === 'kugou_lite' ? '酷狗' : provider === 'kuwo' ? '酷我' : provider === 'migu' ? '咪咕' : '抖音' }}官方登录页完成，我们只保存登录后的 Cookie，并加密存储在本机。
                 </p>
               </template>
 

@@ -7,14 +7,16 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
+const username = ref(localStorage.getItem('sq_username') || 'admin')
 const password = ref('')
 const error = ref('')
 
 async function submit() {
-  if (!password.value) return
+  if (!username.value.trim() || !password.value) return
   error.value = ''
   try {
-    await auth.login(password.value)
+    await auth.login(username.value.trim(), password.value)
+    localStorage.setItem('sq_username', username.value.trim())
     router.replace(String(route.query.next || '/'))
   } catch (err) {
     error.value = err instanceof Error ? err.message : '登录失败'
@@ -65,9 +67,20 @@ async function submit() {
         </div>
 
         <h2 class="text-xl font-semibold tracking-tight">欢迎回来</h2>
-        <p class="mt-1.5 text-sm text-zinc-500">输入管理密码进入你的音乐库</p>
+        <p class="mt-1.5 text-sm text-zinc-500">输入账号密码进入你的音乐库</p>
 
         <form class="mt-8 space-y-4" @submit.prevent="submit">
+          <label class="block text-xs font-medium text-zinc-400">
+            登录账号
+            <input
+              v-model="username"
+              type="text"
+              autocomplete="username"
+              class="mt-2 w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-violet-400/50 focus:bg-black/40 focus:ring-4 focus:ring-violet-500/10"
+              placeholder="admin"
+            />
+          </label>
+
           <label class="block text-xs font-medium text-zinc-400">
             管理密码
             <input
@@ -85,7 +98,7 @@ async function submit() {
 
           <button
             type="submit"
-            :disabled="auth.loading || !password"
+            :disabled="auth.loading || !password || !username.trim()"
             class="k-btn k-btn-primary group flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Loader2 v-if="auth.loading" :size="16" class="animate-spin" />
@@ -95,8 +108,8 @@ async function submit() {
         </form>
 
         <p class="mt-8 text-[11px] leading-relaxed text-zinc-600">
-          密码通过环境变量 <code class="rounded bg-white/5 px-1 py-0.5 text-zinc-400">ADMIN_PASSWORD</code> 配置，
-          默认 <code class="rounded bg-white/5 px-1 py-0.5 text-zinc-400">admin</code>。
+          初始密码通过环境变量 <code class="rounded bg-white/5 px-1 py-0.5 text-zinc-400">ADMIN_PASSWORD</code> 配置，
+          默认 <code class="rounded bg-white/5 px-1 py-0.5 text-zinc-400">admin</code>；登录后可在「个人中心」修改账号与密码。
         </p>
       </div>
     </div>

@@ -76,7 +76,11 @@ async function runSearch(word?: string, nextPage = 1) {
   searched.value = true
   try {
     if (provider.value === 'all') {
-      const sources = AGGREGATE_PROVIDERS.filter((id) => id !== 'apple' || app.accounts.some((a) => a.provider === 'apple'))
+      const sources = AGGREGATE_PROVIDERS.filter((id) => {
+        if (id === 'apple') return app.accounts.some((a) => a.provider === 'apple')
+        if (id === 'spotify') return app.spotifyConfigured
+        return true
+      })
       const data = await api<any>(`/search/all?q=${encodeURIComponent(q)}&sources=${sources.join(',')}`)
       tracks.value = data.tracks || []
       albums.value = []

@@ -9,6 +9,7 @@ import TasksPage from '@/pages/TasksPage.vue'
 import LibraryPage from '@/pages/LibraryPage.vue'
 import AccountsPage from '@/pages/AccountsPage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
+import ProfilePage from '@/pages/ProfilePage.vue'
 import AlbumPage from '@/pages/AlbumPage.vue'
 import ArtistPage from '@/pages/ArtistPage.vue'
 import PlaylistsPage from '@/pages/PlaylistsPage.vue'
@@ -29,6 +30,7 @@ export const router = createRouter({
         { path: 'library', name: 'library', component: LibraryPage },
         { path: 'accounts', name: 'accounts', component: AccountsPage },
         { path: 'settings', name: 'settings', component: SettingsPage },
+        { path: 'profile', name: 'profile', component: ProfilePage },
         { path: 'album/:mid', name: 'album', component: AlbumPage },
         { path: 'artist/:mid', name: 'artist', component: ArtistPage },
       ],

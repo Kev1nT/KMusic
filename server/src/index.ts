@@ -8,6 +8,7 @@ import path from 'node:path'
 import { config, secrets } from './config.js'
 import { HttpError } from './util/http.js'
 import { registerAuthRoutes } from './routes/auth.js'
+import { registerProfileRoutes } from './routes/profile.js'
 import { registerAccountRoutes } from './routes/accounts.js'
 import { registerSearchRoutes } from './routes/search.js'
 import { registerDiscoverRoutes } from './routes/discover.js'
@@ -73,6 +74,7 @@ app.setErrorHandler((err: any, _req, reply) => {
 app.get('/api/health', async () => ({ ok: true, version: config.version, time: new Date().toISOString() }))
 
 registerAuthRoutes(app)
+registerProfileRoutes(app)
 registerAccountRoutes(app)
 registerSearchRoutes(app)
 registerDiscoverRoutes(app)

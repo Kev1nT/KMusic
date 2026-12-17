@@ -18,6 +18,8 @@ import * as ap from './apple/api.js'
 import * as kw from './kuwo/api.js'
 import * as mg from './migu/api.js'
 import * as kg from './kugou/api.js'
+import * as kl from './kugou_lite/api.js'
+import * as sp from './spotify/api.js'
 import type { AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, Quality, Track } from '../types.js'
 
 export interface ProviderAccount {
@@ -248,6 +250,56 @@ export const kugouProvider: Provider = {
   },
 }
 
+export const kugouLiteProvider: Provider = {
+  id: 'kugou_lite',
+  name: '酷狗音乐概念版',
+  color: '#2fa8e6',
+  search: (keyword, page) => kl.searchSongs(keyword, page),
+  searchAlbums: (keyword) => kl.searchAlbums(keyword),
+  searchArtists: (keyword) => kl.searchArtists(keyword),
+  album: (id) => kl.getAlbumDetail(id),
+  artist: (id) => kl.getArtistDetail(id),
+  async getUrl(track, quality, account) {
+    const res = await kl.getUrl(track, quality, account?.cookie)
+    return res ? { url: res.url, ext: res.ext, quality: res.quality } : null
+  },
+  unavailableReason: (track, account) => kl.unavailableReason(track, account?.cookie),
+  lyric: (track) => kl.getLyric(track.id, track.mediaMid),
+  playlist: (id) => kl.getPlaylist(id),
+  async userPlaylists() {
+    return kl.getUserPlaylists()
+  },
+  async profile(account) {
+    return kl.getProfile(account.cookie)
+  },
+}
+
+export const spotifyProvider: Provider = {
+  id: 'spotify',
+  name: 'Spotify',
+  color: '#1db954',
+  search: (keyword, page) => sp.searchSongs(keyword, page),
+  searchAlbums: (keyword) => sp.searchAlbums(keyword),
+  searchArtists: (keyword) => sp.searchArtists(keyword),
+  album: (id) => sp.getAlbumDetail(id),
+  artist: (id) => sp.getArtistDetail(id),
+  async getUrl() {
+    // Spotify 没有可下载的音频直链（DRM），交给通用管线的跨平台严格匹配兜底
+    return null
+  },
+  unavailableReason: () => sp.unavailableReason(),
+  async lyric() {
+    return null
+  },
+  playlist: (id) => sp.getPlaylist(id),
+  async userPlaylists() {
+    return []
+  },
+  async profile() {
+    return sp.getProfile()
+  },
+}
+
 export const providers: Record<string, Provider> = {
   qq: qqProvider,
   netease: neteaseProvider,
@@ -256,6 +308,8 @@ export const providers: Record<string, Provider> = {
   kuwo: kuwoProvider,
   migu: miguProvider,
   kugou: kugouProvider,
+  kugou_lite: kugouLiteProvider,
+  spotify: spotifyProvider,
 }
 
 export function getProvider(id: string): Provider {

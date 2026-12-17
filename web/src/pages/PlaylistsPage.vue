@@ -264,7 +264,7 @@ onUnmounted(() => {
         <input
           v-model="importInput"
           class="w-full rounded-xl border border-white/10 bg-white/[0.03] py-2 pl-8 pr-3 text-xs text-zinc-200 outline-none transition placeholder:text-zinc-600 focus:border-violet-400/40"
-          placeholder="粘贴 QQ / 网易云 / 汽水歌单链接或歌单 ID"
+          placeholder="粘贴 QQ / 网易云 / 汽水 / Spotify 歌单链接或歌单 ID"
           @keyup.enter="importPlaylist"
         />
       </div>

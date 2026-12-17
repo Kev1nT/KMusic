@@ -7,12 +7,12 @@ export const useAuthStore = defineStore('auth', {
     loading: false,
   }),
   actions: {
-    async login(password: string) {
+    async login(username: string, password: string) {
       this.loading = true
       try {
         const data = await api<{ token: string }>('/auth/login', {
           method: 'POST',
-          body: JSON.stringify({ password }),
+          body: JSON.stringify({ username, password }),
         })
         setToken(data.token)
         this.token = data.token

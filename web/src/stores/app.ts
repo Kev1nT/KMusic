@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { api, type Account, type Settings } from '@/lib/api'
+import { api, type Account, type Settings, type UserProfile } from '@/lib/api'
 
 export interface Stats {
   accounts: number
@@ -17,6 +17,8 @@ export const useAppStore = defineStore('app', {
     stats: null as Stats | null,
     loadingAccounts: false,
     loadingSettings: false,
+    spotifyConfigured: false,
+    profile: null as UserProfile | null,
   }),
   getters: {
     defaultAccount(state): Account | undefined {
@@ -67,19 +69,25 @@ export const useAppStore = defineStore('app', {
     async loadSettings() {
       this.loadingSettings = true
       try {
-        const data = await api<{ settings: Settings }>('/settings')
+        const data = await api<{ settings: Settings; spotifyConfigured?: boolean }>('/settings')
         this.settings = data.settings
+        this.spotifyConfigured = Boolean(data.spotifyConfigured)
       } finally {
         this.loadingSettings = false
       }
     },
     async saveSettings(patch: Partial<Settings>) {
-      const data = await api<{ settings: Settings }>('/settings', {
+      const data = await api<{ settings: Settings; spotifyConfigured?: boolean }>('/settings', {
         method: 'PUT',
         body: JSON.stringify(patch),
       })
       this.settings = data.settings
+      if (data.spotifyConfigured !== undefined) this.spotifyConfigured = Boolean(data.spotifyConfigured)
       return data.settings
+    },
+    async loadProfile() {
+      this.profile = await api<UserProfile>('/profile')
+      return this.profile
     },
     async loadStats() {
       this.stats = await api<Stats>('/stats')

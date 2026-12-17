@@ -24,6 +24,9 @@ services:
       PGID: ${PGID:-1001}
       NETEASE_API_URL: http://127.0.0.1:3000
       APPLE_WRAPPER_URL: http://127.0.0.1:12340
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
+      SPOTIFY_MARKET: ${SPOTIFY_MARKET:-US}
     volumes:
       - ./data:/data
       - ${MUSIC_HOST_DIR:-./music}:/music

@@ -4,7 +4,7 @@
 [![GitHub](https://img.shields.io/github/stars/Kev1nT/KMusic?style=social)](https://github.com/Kev1nT/KMusic)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-自建的音乐库下载与整理中心：一个 Web 界面聚合 **QQ 音乐 / 网易云 / 汽水音乐 / Apple Music / 酷我音乐 / 咪咕音乐 / 酷狗音乐** 的搜索、下载、刮削与在线播放，按你的命名规则落成 Emby、Jellyfin、Navidrome 能直接识别的音乐库。
+自建的音乐库下载与整理中心：一个 Web 界面聚合 **QQ 音乐 / 网易云 / 汽水音乐 / Apple Music / Spotify / 酷我音乐 / 咪咕音乐 / 酷狗音乐 / 酷狗音乐概念版** 的搜索、下载、刮削与在线播放，按你的命名规则落成 Emby、Jellyfin、Navidrome 能直接识别的音乐库。
 
 > 仅供个人学习与自用，请使用自己付费的会员账号，下载内容请勿传播。
 
@@ -20,13 +20,16 @@
 | 网易云音乐 | ✅ | ✅ | ✅ | 扫码 / Cookie |
 | 汽水音乐 | ✅ | ✅ 会员完整版（standard） | 歌单 | 扫码 |
 | Apple Music | ✅ 单曲/专辑/歌单/艺人 | ✅ ALAC / Dolby Atmos / AAC | ✅ 整张一次下 | wrapper 登录 |
+| Spotify | ✅ 单曲/专辑/艺人 | ⚠️ 曲库信息 + 30s 试听，下载走其它平台严格匹配 | ✅ 歌单 | 设置 → Spotify Client ID |
 | 酷我音乐 | ✅ 单曲/专辑/艺人 | ✅ FLAC / 320K / 128K | ✅ | 扫码（免登录也可用） |
 | 咪咕音乐 | ✅ 单曲/专辑/艺人 | ✅ 免费曲目可下 | ✅ | 扫码（免登录也可用） |
 | 酷狗音乐 | ✅ 单曲/专辑/艺人 | ⚠️ 需登录（扫码） | ✅ 歌单 | 扫码 / Cookie |
+| 酷狗音乐概念版 | ✅ 单曲/专辑/艺人 | ✅ 概念版登录后取链 | ✅ 歌单 | 酷狗概念版扫码 |
 
 - **合并搜索**：「全部」模式同时打多个平台，按平台筛选
 - **统一下载管线**：命名模板、多音质降级、封面/歌词/NFO 刮削、去重、断点重试
 - **跨平台兜底**：主平台无可用音源时，按「歌名 + 艺人 + 时长」严格匹配其它平台（QQ 音乐 / Apple Music 等）自动下载，全部失败时才报错
+- **Spotify 曲库**：在 设置 → Spotify 填 Client ID / Client Secret（developer.spotify.com 免费建应用，走 Client Credentials，无需登录），即可搜单曲/专辑/艺人、读公开歌单
 - **已下载识别**：媒体库命中或下载记录命中直接标灰「已下载」，仍可点击强制重下
 - **订阅追更**：歌单订阅后按间隔自动扫描新歌并入库
 - **任务中心**：实时进度、单条重试/取消/清除、批量重试、失败记录一键清理；支持平台 / 音质 / 关键词筛选
@@ -51,7 +54,8 @@
 - 左侧图标导航栏 + 全局命令面板（`⌘K` / `Ctrl+K`）快速跳转与搜索
 - 移动端底部悬浮胶囊：左侧 首页 / 歌单 / 下载 / 设置，右侧搜索圆球；向下滚动时左侧收起为首页圆球
 - 首页驾驶舱：今日/近 7 天/媒体库/占用统计、运行中任务、最近下载、账号贡献、扫描倒计时
-- 设置中心：按用途分区（下载与存储 / 音质与性能 / Apple Music / 元数据与刮削 / 过滤），带未保存提示
+- 设置中心：按用途分区（下载与存储 / 音质与性能 / Apple Music / Spotify / 元数据与刮削 / 过滤 / 关于），带未保存提示
+- 个人中心：自定义头像、昵称、登录账号与密码
 - 程序日志：右上角实时查看服务端日志，支持暂停滚动、清空、关键词定位
 - 媒体库文件管理：懒加载目录树、批量删除/移动/重命名、查缺补漏、重复歌曲扫描、简繁转换
 
@@ -117,6 +121,8 @@ pnpm build        # 构建 server/dist 与 web/dist
 | `TZ` | `Asia/Shanghai` | 时区 |
 | `KMUSIC_IMAGE` | `kev1nt/kmusic:latest` | 使用的镜像 |
 | `APPLE_ID` / `APPLE_PASSWORD` | 空 | Apple Music 可选，见下节 |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | 空 | Spotify 可选，见下节（也可在 设置 → Spotify 填） |
+| `SPOTIFY_MARKET` | `US` | Spotify 曲库地区（market） |
 
 ---
 
@@ -136,6 +142,17 @@ Apple Music 走 `wrapper-lite` 做 FairPlay 解密，容器由 `docker-compose.y
 - **歌词粒度**：逐字 / 逐句，LRC / TTML
 
 > ⚠️ 常见问题：Apple 账号有 **10 台设备上限**，超限时解密会失败（日志提示 `Device limit reached`）。到 `appleid.apple.com` 或设备的「设置 → Apple ID → 设备」里清理旧设备后，**重启 wrapper 容器**才会重新协商会话。
+
+---
+
+## Spotify 配置（可选）
+
+1. 打开 https://developer.spotify.com/dashboard 登录后 **Create app**（免费）
+2. 记下 **Client ID** 和 **Client Secret**
+3. 打开 KMusic 的「设置 → Spotify」填入并保存（或写进 `.env` 的 `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`）
+4. 搜索页选 Spotify 标签即可搜索单曲 / 专辑 / 艺人；Spotify 歌单链接可在「歌单」页粘贴导入
+
+> Spotify 的音频有 DRM，没有可下载的直链；点下载会按「歌名 + 艺人 + 时长」去其它平台严格匹配下载（匹配不到则报错，不会下错歌）。
 
 ---
 
@@ -164,7 +181,7 @@ QQ 的会话（`qqmusic_key` / `p_skey`）生命周期短，且同账号在手�
 
 ```
 server/                 Fastify 5 后端
-  src/providers/        各平台实现（qq / netease / qishui / apple / kuwo / migu / kugou）
+  src/providers/        各平台实现（qq / netease / qishui / apple / spotify / kuwo / migu / kugou）
   src/download/         下载管线、Apple 引擎封装、封面刮削、失效修复
   src/routes/           REST API
 web/                    Vue 3 + Vite + Tailwind 前端

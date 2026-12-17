@@ -14,6 +14,7 @@ import * as qs from '../providers/qishui/api.js'
 import * as kw from '../providers/kuwo/api.js'
 import * as mg from '../providers/migu/api.js'
 import * as kg from '../providers/kugou/api.js'
+import * as kl from '../providers/kugou_lite/api.js'
 import { cleanCookie, upsertAccount } from '../accountStore.js'
 
 const cookieSchema = z.object({
@@ -191,6 +192,27 @@ export function registerAccountRoutes(app: FastifyInstance) {
         const uid = r.uid || ''
         if (!uid) return { id: key, status: 'error', message: '已确认但取不到账号信息' }
         const id = upsertAccount('kugou', uid, { nickname: r.nickname || '', avatar: r.avatar || '', vip: r.vip || 0 }, r.cookie)
+        return { id: key, status: 'ok', nickname: r.nickname, avatar: r.avatar, vip: r.vip, accountId: id }
+      }
+      return { id: key, status: r.status === 'confirmed' ? 'waiting' : r.status, message: r.status }
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : '扫码状态查询失败' })
+    }
+  })
+
+  app.post('/api/accounts/kugou_lite/qr', async () => {
+    const qr = await kl.qrCreate()
+    return { id: qr.key, status: 'waiting', qr: qr.qr, message: '请使用酷狗音乐概念版 App 扫码' }
+  })
+
+  app.get('/api/accounts/kugou_lite/qr/:key', async (req, reply) => {
+    const key = String((req.params as any).key)
+    try {
+      const r = await kl.qrCheck(key)
+      if (r.status === 'confirmed' && r.cookie) {
+        const uid = r.uid || ''
+        if (!uid) return { id: key, status: 'error', message: '已确认但取不到账号信息' }
+        const id = upsertAccount('kugou_lite', uid, { nickname: r.nickname || '', avatar: r.avatar || '', vip: r.vip || 0 }, r.cookie)
         return { id: key, status: 'ok', nickname: r.nickname, avatar: r.avatar, vip: r.vip, accountId: id }
       }
       return { id: key, status: r.status === 'confirmed' ? 'waiting' : r.status, message: r.status }
