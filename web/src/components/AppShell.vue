@@ -49,18 +49,13 @@ const mobileCapsuleNav = nav.filter((item) => ['dashboard', 'playlists', 'tasks'
 /** 向下滚动时把左侧胶囊收成一个「首页」圆球；向上滚 / 回顶部时重新展开 */
 const bottomCollapsed = ref(false)
 let lastScrollY = 0
-let scrollRaf = 0
 
 function onWindowScroll() {
-  if (scrollRaf) return
-  scrollRaf = requestAnimationFrame(() => {
-    scrollRaf = 0
-    const y = window.scrollY || document.documentElement.scrollTop || 0
-    if (y <= 24) bottomCollapsed.value = false
-    else if (y > lastScrollY + 4) bottomCollapsed.value = true
-    else if (y < lastScrollY - 4) bottomCollapsed.value = false
-    lastScrollY = y
-  })
+  const y = window.scrollY || document.documentElement.scrollTop || 0
+  if (y <= 24) bottomCollapsed.value = false
+  else if (y > lastScrollY + 4) bottomCollapsed.value = true
+  else if (y < lastScrollY - 4) bottomCollapsed.value = false
+  lastScrollY = y
 }
 
 watch(
