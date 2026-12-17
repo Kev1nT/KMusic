@@ -316,3 +316,16 @@ select optgroup {
     box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.9);
   }
 }
+
+/* 移动端底部胶囊：展开 <-> 收起成首页圆球 的切换动画 */
+.capsule-enter-active,
+.capsule-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.capsule-enter-from,
+.capsule-leave-to {
+  opacity: 0;
+  transform: scale(0.72);
+}

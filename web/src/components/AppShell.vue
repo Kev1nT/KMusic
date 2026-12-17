@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterView, RouterLink, useRoute } from 'vue-router'
 import {
   Disc3,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import { usePlayerStore } from '@/stores/player'
 import { accountAvatar, handleAvatarError } from '@/lib/accountAvatar'
 import Toaster from './Toaster.vue'
 import DialogHost from './DialogHost.vue'
@@ -28,6 +29,7 @@ import LogPanel from './LogPanel.vue'
 const route = useRoute()
 const auth = useAuthStore()
 const app = useAppStore()
+const player = usePlayerStore()
 const cmdk = ref<InstanceType<typeof CommandPalette> | null>(null)
 const logOpen = ref(false)
 
@@ -41,7 +43,38 @@ const nav = [
   { name: 'accounts', label: '账号', icon: Users, group: 2 },
   { name: 'settings', label: '设置', icon: Settings, group: 2 },
 ]
-const mobileNav = nav.slice(0, 5)
+/** 移动端左侧胶囊的 4 个入口（搜索单独做成右侧圆球） */
+const mobileCapsuleNav = nav.filter((item) => ['dashboard', 'playlists', 'tasks', 'settings'].includes(item.name))
+
+/** 向下滚动时把左侧胶囊收成一个「首页」圆球；向上滚 / 回顶部时重新展开 */
+const bottomCollapsed = ref(false)
+let lastScrollY = 0
+let scrollRaf = 0
+
+function onWindowScroll() {
+  if (scrollRaf) return
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0
+    const y = window.scrollY || document.documentElement.scrollTop || 0
+    if (y <= 24) bottomCollapsed.value = false
+    else if (y > lastScrollY + 4) bottomCollapsed.value = true
+    else if (y < lastScrollY - 4) bottomCollapsed.value = false
+    lastScrollY = y
+  })
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    bottomCollapsed.value = false
+    lastScrollY = window.scrollY || 0
+  },
+)
+
+/** 播放条出现时把悬浮胶囊上移，避免被挡住 */
+const bottomOffset = computed(() =>
+  player.track ? 'calc(env(safe-area-inset-bottom) + 82px)' : 'calc(env(safe-area-inset-bottom) + 14px)',
+)
 
 const active = computed(() => String(route.name || ''))
 const account = computed(() => app.defaultAccount)
@@ -64,7 +97,11 @@ const pageTitle = computed(() => titleMap[active.value] || 'KMusic')
 onMounted(() => {
   app.loadAccounts().catch(() => {})
   app.loadStats().catch(() => {})
+  lastScrollY = window.scrollY || 0
+  window.addEventListener('scroll', onWindowScroll, { passive: true })
 })
+
+onUnmounted(() => window.removeEventListener('scroll', onWindowScroll))
 </script>
 
 <template>
@@ -172,22 +209,49 @@ onMounted(() => {
       </div>
     </main>
 
-    <!-- 移动端底部 tab -->
-    <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.07] bg-[#0a0b10]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl lg:hidden">
-      <div class="grid grid-cols-5">
-        <RouterLink
-          v-for="item in mobileNav"
-          :key="item.name"
-          :to="{ name: item.name }"
-          class="relative flex flex-col items-center gap-1 py-2.5 text-[10px] transition-colors"
-          :class="active === item.name ? 'text-violet-300' : 'text-zinc-500'"
+    <!-- 移动端底部悬浮胶囊（iOS 27 风格）：左边 4 项胶囊，右边搜索圆球 -->
+    <div
+      class="pointer-events-none fixed inset-x-0 z-40 flex items-end justify-between gap-3 px-4 lg:hidden"
+      :style="{ bottom: bottomOffset }"
+    >
+      <Transition name="capsule" mode="out-in">
+        <nav
+          v-if="!bottomCollapsed"
+          key="capsule"
+          class="pointer-events-auto flex items-center gap-0.5 rounded-full border border-white/15 bg-white/[0.08] p-1.5 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
         >
-          <component :is="item.icon" :size="20" />
-          <span>{{ item.label }}</span>
-          <span v-if="item.name === 'tasks' && activeTasks" class="absolute right-[26%] top-1.5 h-1.5 w-1.5 rounded-full bg-violet-400" />
+          <RouterLink
+            v-for="item in mobileCapsuleNav"
+            :key="item.name"
+            :to="{ name: item.name }"
+            class="relative flex h-14 w-12 flex-col items-center justify-center gap-0.5 rounded-full text-[9px] leading-none transition-colors"
+            :class="active === item.name ? 'bg-white/[0.16] text-white' : 'text-zinc-400'"
+            :aria-label="item.label"
+          >
+            <component :is="item.icon" :size="18" />
+            <span>{{ item.label }}</span>
+            <span v-if="item.name === 'tasks' && activeTasks" class="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-violet-400" />
+          </RouterLink>
+        </nav>
+        <RouterLink
+          v-else
+          key="ball"
+          :to="{ name: 'dashboard' }"
+          class="pointer-events-auto grid h-14 w-14 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-white shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+          aria-label="首页"
+        >
+          <LayoutDashboard :size="20" />
         </RouterLink>
-      </div>
-    </nav>
+      </Transition>
+
+      <RouterLink
+        :to="{ name: 'search' }"
+        class="pointer-events-auto grid h-14 w-14 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-200 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+        aria-label="搜索"
+      >
+        <Search :size="20" />
+      </RouterLink>
+    </div>
 
     <CommandPalette ref="cmdk" />
     <LogPanel v-model:open="logOpen" />
