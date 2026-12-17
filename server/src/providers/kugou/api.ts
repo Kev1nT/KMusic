@@ -313,3 +313,211 @@ export async function getProfile(cookie: string) {
     uid: ck.userid || '',
   }
 }
+
+// ===== 扫码登录 =====
+// 酷狗扫码登录链路（都要签名，必须先做设备注册拿 dfid）：
+//   1) POST https://userservice.kugou.com/risk/v3/r_register_dev  → data.dfid
+//      （AES-128-CBC + RSA 公钥加密，签名走 android 盐）
+//   2) GET  https://login-user.kugou.com/v2/qrcode                → data.qrcode（key）+ data.qrcode_img
+//   3) GET  https://login-user.kugou.com/v2/get_userinfo_qrcode   → data.status
+//        0 = 过期, 1 = 等待扫码, 2 = 已扫码待确认, 4 = 授权成功（data.token / data.userid）
+
+const KG_WEB_SALT = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
+const KG_ANDROID_SALT = 'OIlwieks28dk2k092lksi2UIkp'
+const KG_CLIENTVER = '20489'
+const KG_ANDROID_UA = 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi'
+const KG_RSA_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/gbjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE5E221wf/4WLFxwAtRQIDAQAB
+-----END PUBLIC KEY-----`
+
+interface KgQrDevice {
+  guid: string
+  mid: string
+  dfid: string
+}
+
+const kgQrSessions = new Map<string, KgQrDevice>()
+
+/** 酷狗 web 签名：md5(盐 + 按 key 排序的 "k=v" 拼接 + 盐) */
+function kgWebSign(params: Record<string, string>): string {
+  const s = Object.keys(params)
+    .map((k) => `${k}=${params[k]}`)
+    .sort()
+    .join('')
+  return md5(`${KG_WEB_SALT}${s}${KG_WEB_SALT}`)
+}
+
+/** 酷狗 android 签名：md5(盐 + 按 key 排序的 "k=v" 拼接 + body + 盐) */
+function kgAndroidSign(params: Record<string, string>, data = ''): string {
+  const s = Object.keys(params)
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join('')
+  return md5(`${KG_ANDROID_SALT}${s}${data}${KG_ANDROID_SALT}`)
+}
+
+/** 酷狗 playlistAesEncrypt：随机 6 位 key → md5 前16为 key、后16为 iv，AES-128-CBC+PKCS7 */
+function kgAesEncrypt(obj: unknown): { key: string; str: string } {
+  const key = crypto.randomBytes(3).toString('hex')
+  const ek = md5(key).slice(0, 16)
+  const iv = md5(key).slice(16, 32)
+  const cipher = crypto.createCipheriv('aes-128-cbc', Buffer.from(ek), Buffer.from(iv))
+  const out = Buffer.concat([cipher.update(JSON.stringify(obj), 'utf8'), cipher.final()])
+  return { key, str: out.toString('base64') }
+}
+
+function kgAesDecrypt(str: string, key: string): any {
+  const ek = md5(key).slice(0, 16)
+  const iv = md5(key).slice(16, 32)
+  const decipher = crypto.createDecipheriv('aes-128-cbc', Buffer.from(ek), Buffer.from(iv))
+  const out = Buffer.concat([decipher.update(Buffer.from(str, 'base64')), decipher.final()]).toString('utf8')
+  try {
+    return JSON.parse(out)
+  } catch {
+    return out
+  }
+}
+
+/** 设备注册：拿 dfid（后续出码 / 轮询都要带） */
+async function kgRegisterDev(): Promise<KgQrDevice> {
+  const guid = crypto.randomUUID()
+  const mid = BigInt(`0x${md5(guid)}`).toString()
+  const dataMap = {
+    availableRamSize: 4983533568,
+    availableRomSize: 48114719,
+    availableSDSize: 48114717,
+    basebandVer: '',
+    batteryLevel: 100,
+    batteryStatus: 3,
+    brand: 'Redmi',
+    buildSerial: 'unknown',
+    device: 'marble',
+    imei: guid,
+    imsi: '',
+    manufacturer: 'Xiaomi',
+    uuid: guid,
+    accelerometer: false,
+    accelerometerValue: '',
+    gravity: false,
+    gravityValue: '',
+    gyroscope: false,
+    gyroscopeValue: '',
+    light: false,
+    lightValue: '',
+    magnetic: false,
+    magneticValue: '',
+    orientation: false,
+    orientationValue: '',
+    pressure: false,
+    pressureValue: '',
+    step_counter: false,
+    step_counterValue: '',
+    temperature: false,
+    temperatureValue: '',
+  }
+  const enc = kgAesEncrypt(dataMap)
+  const p = crypto
+    .publicEncrypt(
+      { key: KG_RSA_PUBLIC_KEY, padding: crypto.constants.RSA_PKCS1_PADDING },
+      Buffer.from(JSON.stringify({ aes: enc.key, uid: 0, token: '' })),
+    )
+    .toString('hex')
+
+  const clienttime = String(Math.floor(Date.now() / 1000))
+  const params: Record<string, string> = {
+    dfid: '-',
+    mid,
+    uuid: '-',
+    appid: '1005',
+    clientver: KG_CLIENTVER,
+    clienttime,
+    part: '1',
+    platid: '1',
+    p,
+  }
+  params.signature = kgAndroidSign(params, enc.str)
+  const qs = new URLSearchParams(params).toString()
+  const res = await fetch(`https://userservice.kugou.com/risk/v3/r_register_dev?${qs}`, {
+    method: 'POST',
+    headers: { 'User-Agent': KG_ANDROID_UA, 'Content-Type': 'application/json' },
+    body: enc.str,
+  })
+  const buf = Buffer.from(await res.arrayBuffer())
+  let dec: any = null
+  try {
+    dec = kgAesDecrypt(buf.toString('base64'), enc.key)
+  } catch {
+    dec = null
+  }
+  const dfid = String(dec?.data?.dfid || '')
+  if (!dfid) throw new HttpError('酷狗设备注册失败', 502)
+  return { guid, mid, dfid }
+}
+
+export interface KgQrCheck {
+  status: 'waiting' | 'scanned' | 'expired' | 'confirmed'
+  uid?: string
+  nickname?: string
+  avatar?: string
+  vip?: number
+  cookie?: string
+}
+
+export async function qrCreate(): Promise<{ key: string; qr: string }> {
+  const dev = await kgRegisterDev()
+  const clienttime = String(Math.floor(Date.now() / 1000))
+  const params: Record<string, string> = {
+    dfid: dev.dfid,
+    mid: dev.mid,
+    uuid: '-',
+    appid: '1001',
+    clientver: KG_CLIENTVER,
+    clienttime,
+    type: '1',
+    plat: '4',
+    qrcode_txt: 'https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=1001&',
+    srcappid: '2919',
+  }
+  params.signature = kgWebSign(params)
+  const url = `https://login-user.kugou.com/v2/qrcode?${new URLSearchParams(params).toString()}`
+  const res = await fetch(url, { headers: { 'User-Agent': KG_UA } })
+  const data = (await res.json()) as any
+  const key = String(data?.data?.qrcode || '')
+  const qr = String(data?.data?.qrcode_img || '')
+  if (!key || !qr) throw new HttpError('获取酷狗二维码失败', 502)
+  kgQrSessions.set(key, dev)
+  return { key, qr }
+}
+
+export async function qrCheck(key: string): Promise<KgQrCheck> {
+  const dev = kgQrSessions.get(key)
+  if (!dev) return { status: 'expired' }
+  const clienttime = String(Math.floor(Date.now() / 1000))
+  const params: Record<string, string> = {
+    dfid: dev.dfid,
+    mid: dev.mid,
+    uuid: '-',
+    appid: '1005',
+    clientver: KG_CLIENTVER,
+    clienttime,
+    plat: '4',
+    srcappid: '2919',
+    qrcode: key,
+    dev: '',
+  }
+  params.signature = kgWebSign(params)
+  const url = `https://login-user.kugou.com/v2/get_userinfo_qrcode?${new URLSearchParams(params).toString()}`
+  const res = await fetch(url, { headers: { 'User-Agent': KG_UA } })
+  const data = (await res.json()) as any
+  const st = Number(data?.data?.status)
+  if (st === 4) {
+    const token = String(data?.data?.token || '')
+    const userid = String(data?.data?.userid || '')
+    const cookie = `token=${token}; userid=${userid}; KUGOU_API_MID=${dev.mid}; dfid=${dev.dfid}; KUGOU_API_GUID=${dev.guid}`
+    kgQrSessions.delete(key)
+    return { status: 'confirmed', uid: userid, nickname: `酷狗 ${userid}`, avatar: '', vip: 0, cookie }
+  }
+  if (st === 2) return { status: 'scanned' }
+  if (st === 0) return { status: 'expired' }
+  return { status: 'waiting' }
+}

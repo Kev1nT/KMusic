@@ -324,8 +324,99 @@ export async function getUserPlaylists() {
   return [] as { id: string; name: string; cover: string; count: number }[]
 }
 
+/** 读 cookie 里的一个字段（值可能被 encodeURIComponent 过） */
+function cookieValue(cookie: string, name: string): string {
+  const m = new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(cookie || '')
+  if (!m) return ''
+  try {
+    return decodeURIComponent(m[1])
+  } catch {
+    return m[1]
+  }
+}
+
 export async function getProfile(cookie: string) {
-  // 未接入登录时只给出占位信息，账号页会显示「酷我账号」
-  const uid = /(?:^|;\s*)kw_token=([^;]+)/.exec(cookie || '')?.[1] || ''
-  return { nickname: '酷我账号', avatar: '', vip: 0, uid }
+  // 扫码登录成功后的 cookie 形如 uid=...; sid=...; nickname=...; avatar=...; vip=...
+  const uid = cookieValue(cookie, 'uid')
+  return {
+    nickname: cookieValue(cookie, 'nickname') || (uid ? `酷我音乐 ${uid}` : '酷我账号'),
+    avatar: cookieValue(cookie, 'avatar'),
+    vip: Number(cookieValue(cookie, 'vip')) > 0 ? 1 : 0,
+    uid,
+  }
+}
+
+// ===== 扫码登录 =====
+// 酷我 PC 客户端扫码登录协议（i.kuwo.cn/qrlogin/*，纯 HTTP GET，不需签名）：
+//   1) GET /qrlogin/token?devId=...&devName=PC&src=mbox&devResolution=1024*768&from=pc&devType=PC → { token }
+//   2) GET /qrlogin/qrcode/pc/<token>                       → 二维码图片字节（JPEG）
+//   3) GET /qrlogin/check/<token>                           → ret=0 且 uid/sid → 已确认（userInfo.nickName）
+//      GET /qrlogin/check/checkScan/<token>                  → ret=0 → 已扫码待确认
+//      GET /qrlogin/check/checkCancel/<token>                → ret=0 → 已取消/过期
+//   不是以上情况（如 ret=1001）→ 等待扫码
+
+const KW_QR_BASE = 'http://i.kuwo.cn'
+
+/** 设备随机串（32 位字母数字），进程内固定复用 */
+let kwQrDevIdCache = ''
+function kwQrDevId(): string {
+  if (!kwQrDevIdCache) {
+    const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+    kwQrDevIdCache = Array.from({ length: 32 }, () => charset[Math.floor(Math.random() * charset.length)]).join('')
+  }
+  return kwQrDevIdCache
+}
+
+export interface KwQrCheck {
+  status: 'waiting' | 'scanned' | 'expired' | 'confirmed'
+  uid?: string
+  sid?: string
+  nickname?: string
+  avatar?: string
+  vip?: number
+}
+
+export async function qrCreate(): Promise<{ key: string; qr: string }> {
+  const q = new URLSearchParams({
+    devId: kwQrDevId(),
+    devName: 'PC',
+    src: 'mbox',
+    devResolution: '1024*768',
+    from: 'pc',
+    devType: 'PC',
+  })
+  const data = await fetchJson<any>(`${KW_QR_BASE}/qrlogin/token?${q.toString()}`, { timeoutMs: 15_000 })
+  const token = String(data?.token || '').trim()
+  if (!token) throw new HttpError('获取酷我二维码失败', 502)
+  const res = await fetch(`${KW_QR_BASE}/qrlogin/qrcode/pc/${encodeURIComponent(token)}`, {
+    headers: { 'User-Agent': UA },
+  })
+  if (!res.ok) throw new HttpError(`酷我二维码图片返回 ${res.status}`, 502)
+  const buf = Buffer.from(await res.arrayBuffer())
+  return { key: token, qr: `data:image/jpeg;base64,${buf.toString('base64')}` }
+}
+
+export async function qrCheck(token: string): Promise<KwQrCheck> {
+  const t = encodeURIComponent(token)
+  const check = await fetchJson<any>(`${KW_QR_BASE}/qrlogin/check/${t}`, { timeoutMs: 15_000 }).catch(() => null)
+  if (Number(check?.ret) === 0) {
+    const uid = String(check?.uid ?? '')
+    const sid = String(check?.sid ?? '')
+    if (uid && uid !== '0' && sid && sid !== '0') {
+      const info = check?.userInfo || {}
+      return {
+        status: 'confirmed',
+        uid,
+        sid,
+        nickname: String(info.nickName ?? info.name ?? '').trim() || `酷我 ${uid}`,
+        avatar: String(info.pic ?? ''),
+        vip: Number(info.vip ?? 0) > 0 ? 1 : 0,
+      }
+    }
+  }
+  const scanned = await fetchJson<any>(`${KW_QR_BASE}/qrlogin/check/checkScan/${t}`, { timeoutMs: 15_000 }).catch(() => null)
+  if (Number(scanned?.ret) === 0 && String(scanned?.token ?? '') === token) return { status: 'scanned' }
+  const cancel = await fetchJson<any>(`${KW_QR_BASE}/qrlogin/check/checkCancel/${t}`, { timeoutMs: 15_000 }).catch(() => null)
+  if (Number(cancel?.ret) === 0 && String(cancel?.token ?? '') === token) return { status: 'expired' }
+  return { status: 'waiting' }
 }

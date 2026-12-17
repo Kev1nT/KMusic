@@ -22,9 +22,9 @@ export const PROVIDERS: ProviderMeta[] = [
   { id: 'netease', short: '网易云', full: '网易云音乐', color: '#c20c0c', inAggregate: true, hasAlbumArtist: true, login: 'qr' },
   { id: 'qishui', short: '汽水', full: '汽水音乐', color: '#fe2c55', inAggregate: true, hasAlbumArtist: false, login: 'qr' },
   { id: 'apple', short: 'Apple Music', full: 'Apple Music', color: '#fa243c', inAggregate: true, hasAlbumArtist: true, login: 'cookie' },
-  { id: 'kuwo', short: '酷我', full: '酷我音乐', color: '#ffcd00', inAggregate: true, hasAlbumArtist: true, login: 'none' },
-  { id: 'migu', short: '咪咕', full: '咪咕音乐', color: '#ff6600', inAggregate: true, hasAlbumArtist: true, login: 'none' },
-  { id: 'kugou', short: '酷狗', full: '酷狗音乐', color: '#2fa8e6', inAggregate: true, hasAlbumArtist: true, login: 'cookie' },
+  { id: 'kuwo', short: '酷我', full: '酷我音乐', color: '#ffcd00', inAggregate: true, hasAlbumArtist: true, login: 'qr' },
+  { id: 'migu', short: '咪咕', full: '咪咕音乐', color: '#ff6600', inAggregate: true, hasAlbumArtist: true, login: 'qr' },
+  { id: 'kugou', short: '酷狗', full: '酷狗音乐', color: '#2fa8e6', inAggregate: true, hasAlbumArtist: true, login: 'qr' },
 ]
 
 export const PROVIDER_MAP: Record<string, ProviderMeta> = Object.fromEntries(

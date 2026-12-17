@@ -316,3 +316,13 @@ QQ 的 `musicid` 是 19 位数字，直接 `JSON.parse` 会丢精度：
 **已知限制**
 - 酷我搜索接口不返回专辑封面，用艺人图兜底，缺失时由跨平台刮削补全。
 - 酷狗未登录时下载会明确提示「需要登录酷狗」，不会误报为「无版权」。
+
+### 0.4.0（2026-12-17）
+
+**扫码登录**
+- 酷我 / 咪咕 / 酷狗 三家新平台接入扫码登录，交互与其他平台一致（`POST /api/accounts/<p>/qr` + `GET /api/accounts/<p>/qr/:key` 轮询）。
+- 酷我：`i.kuwo.cn/qrlogin/*`（token → qrcode/pc/<token> → check / checkScan / checkCancel）。
+- 咪咕：`passport.migu.cn/api/qrcWeb/qrcLogin` → `qrcquery`（2000 成功拿 token）→ 换 Cookie → queryUserInfo。
+- 酷狗：先 `r_register_dev` 设备注册拿 dfid（AES+RSA+android 签名）→ `login-user.kugou.com/v2/qrcode`（web 签名）→ `get_userinfo_qrcode`（status 4 拿 token/userid）。
+- 三家账号页的登录方式由 `login: 'none'/'cookie'` 统一改为 `'qr'`，与 QQ/网易云一样只显示扫码 tab。
+- 三家的昵称/头像/uid 从扫码回包写入账号；`getProfile` 同步改为读 cookie / 调 queryUserInfo。

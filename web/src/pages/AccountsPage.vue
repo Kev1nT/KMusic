@@ -54,6 +54,26 @@ const qr = ref<{ id: string; status: string; qr: string; message?: string } | nu
 const qrLoading = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 
+const QR_WAITING_HINT: Record<string, string> = {
+  qishui: '请使用抖音 App 扫码',
+  netease: '请使用网易云音乐 App 扫码',
+  kuwo: '请使用酷我音乐 App 扫码',
+  migu: '请使用咪咕音乐 App 扫码',
+  kugou: '请使用酷狗音乐 App 扫码',
+}
+
+function qrMessage(status: string): string {
+  const common: Record<string, string> = {
+    scanned: '已扫码，请在手机上确认',
+    confirmed: '正在登录…',
+    error: '登录失败',
+    expired: '二维码已失效',
+  }
+  if (common[status]) return common[status]
+  if (provider.value === 'qq') return qqLoginType.value === 'wx' ? '请使用微信扫码' : '请使用手机 QQ 扫码'
+  return QR_WAITING_HINT[provider.value] || '请使用手机扫码'
+}
+
 function stopPoll() {
   if (timer) clearInterval(timer)
   timer = null
@@ -327,7 +347,7 @@ async function remove(id: number) {
                   </div>
                   <img v-else :src="qr.qr" class="h-40 w-40 rounded-2xl bg-white p-2" alt="QQ 登录二维码" />
                   <p class="mt-4 text-sm text-zinc-300">
-                    {{ qr ? (provider === 'qishui' ? ({ waiting: '请使用抖音 App 扫码', scanned: '已扫码，请在手机上确认', confirmed: '正在登录…', error: '登录失败', expired: '二维码已失效' } as any) : provider === 'netease' ? ({ waiting: '请使用网易云音乐 App 扫码', scanned: '已扫码，请在手机上确认', confirmed: '正在登录…', error: '登录失败', expired: '二维码已失效' } as any) : qqLoginType === 'wx' ? ({ waiting: '请使用微信扫码', scanned: '已扫码，请在手机上确认', confirmed: '正在登录…', error: '登录失败', expired: '二维码已失效' } as any) : ({ waiting: '请使用手机 QQ 扫码', scanned: '已扫码，请在手机上确认', confirmed: '正在登录…', error: '登录失败', expired: '二维码已失效' } as any))[qr.status] : '点击下方按钮获取二维码' }}
+                    {{ qr ? qrMessage(qr.status) : '点击下方按钮获取二维码' }}
                   </p>
                   <p class="mt-1 text-xs text-zinc-600">{{ qr?.message || '扫码后账号会自动出现在列表里' }}</p>
                   <button

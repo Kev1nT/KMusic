@@ -11,6 +11,9 @@ import { createQrSession, pollQrSession } from '../providers/qq/login.js'
 import { createWxSession, pollWxSession } from '../providers/qq/wxlogin.js'
 import * as ne from '../providers/netease/api.js'
 import * as qs from '../providers/qishui/api.js'
+import * as kw from '../providers/kuwo/api.js'
+import * as mg from '../providers/migu/api.js'
+import * as kg from '../providers/kugou/api.js'
 import { cleanCookie, upsertAccount } from '../accountStore.js'
 
 const cookieSchema = z.object({
@@ -123,6 +126,74 @@ export function registerAccountRoutes(app: FastifyInstance) {
       }
       const status = result.code === 800 ? 'expired' : result.code === 802 ? 'scanned' : 'waiting'
       return { id: key, status, message: result.message }
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : '扫码状态查询失败' })
+    }
+  })
+
+  // ===== 酷我 / 咪咕 / 酷狗 扫码登录 =====
+
+  app.post('/api/accounts/kuwo/qr', async () => {
+    const qr = await kw.qrCreate()
+    return { id: qr.key, status: 'waiting', qr: qr.qr, message: '请使用酷我音乐 App 扫码' }
+  })
+
+  app.get('/api/accounts/kuwo/qr/:key', async (req, reply) => {
+    const key = String((req.params as any).key)
+    try {
+      const r = await kw.qrCheck(key)
+      if (r.status === 'confirmed' && r.uid) {
+        const cookie =
+          `uid=${r.uid}; sid=${r.sid || ''}; nickname=${encodeURIComponent(r.nickname || '')}; ` +
+          `avatar=${encodeURIComponent(r.avatar || '')}; vip=${r.vip || 0}`
+        const id = upsertAccount('kuwo', r.uid, { nickname: r.nickname || '', avatar: r.avatar || '', vip: r.vip || 0 }, cookie)
+        return { id: key, status: 'ok', nickname: r.nickname, avatar: r.avatar, vip: r.vip, accountId: id }
+      }
+      return { id: key, status: r.status === 'confirmed' ? 'waiting' : r.status, message: r.status }
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : '扫码状态查询失败' })
+    }
+  })
+
+  app.post('/api/accounts/migu/qr', async () => {
+    const qr = await mg.qrCreate()
+    return { id: qr.key, status: 'waiting', qr: qr.qr, message: '请使用咪咕音乐 App 扫码' }
+  })
+
+  app.get('/api/accounts/migu/qr/:key', async (req, reply) => {
+    const key = String((req.params as any).key)
+    try {
+      const r = await mg.qrCheck(key)
+      if (r.status === 'confirmed' && r.cookie) {
+        const info = r.uid
+          ? { uid: r.uid, nickname: r.nickname || '咪咕音乐', avatar: r.avatar || '', vip: r.vip || 0 }
+          : await mg.getProfile(r.cookie)
+        if (!info.uid) return { id: key, status: 'error', message: '已确认但取不到账号信息' }
+        const id = upsertAccount('migu', info.uid, info, r.cookie)
+        return { id: key, status: 'ok', nickname: info.nickname, avatar: info.avatar, vip: info.vip, accountId: id }
+      }
+      return { id: key, status: r.status === 'confirmed' ? 'waiting' : r.status, message: r.status }
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : '扫码状态查询失败' })
+    }
+  })
+
+  app.post('/api/accounts/kugou/qr', async () => {
+    const qr = await kg.qrCreate()
+    return { id: qr.key, status: 'waiting', qr: qr.qr, message: '请使用酷狗音乐 App 扫码' }
+  })
+
+  app.get('/api/accounts/kugou/qr/:key', async (req, reply) => {
+    const key = String((req.params as any).key)
+    try {
+      const r = await kg.qrCheck(key)
+      if (r.status === 'confirmed' && r.cookie) {
+        const uid = r.uid || ''
+        if (!uid) return { id: key, status: 'error', message: '已确认但取不到账号信息' }
+        const id = upsertAccount('kugou', uid, { nickname: r.nickname || '', avatar: r.avatar || '', vip: r.vip || 0 }, r.cookie)
+        return { id: key, status: 'ok', nickname: r.nickname, avatar: r.avatar, vip: r.vip, accountId: id }
+      }
+      return { id: key, status: r.status === 'confirmed' ? 'waiting' : r.status, message: r.status }
     } catch (err) {
       return reply.code(400).send({ error: err instanceof Error ? err.message : '扫码状态查询失败' })
     }

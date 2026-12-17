@@ -242,6 +242,125 @@ export async function getUserPlaylists() {
   return [] as { id: string; name: string; cover: string; count: number }[]
 }
 
-export async function getProfile(_cookie: string) {
+
+
+// ===== 扫码登录 =====
+// 咪咕扫码登录走 passport.migu.cn（不是 MIGUM2.0）：
+//   1) POST https://passport.migu.cn/api/qrcWeb/qrcLogin
+//        body: isAsync=true&sourceid=220001  → result.qrcUrl（data:image/jpeg;base64,...）
+//                                              result.qrc_sessionid（轮询 key）
+//   2) POST https://passport.migu.cn/api/qrcWeb/qrcquery
+//        body: isAsync=true&sourceid=220001&qrc_sessionid=<key>
+//        status: 4074 → 未扫码；4072 → 超时；2000 → 成功（result.token + result.redirectURL）
+//   3) GET  <redirectURL>?token=<token>（不许跟随跳转）→ Set-Cookie 即登录态 Cookie
+//   4) GET  https://app.c.nf.migu.cn/pc/user/h5/queryUserInfo/v1.0（带 Cookie）→ 昵称/头像/uid
+
+const MIGU_PASSPORT = 'https://passport.migu.cn'
+const MIGU_SOURCEID = '220001'
+const MIGU_USERINFO_URL = 'https://app.c.nf.migu.cn/pc/user/h5/queryUserInfo/v1.0'
+
+export interface MiguQrCheck {
+  status: 'waiting' | 'scanned' | 'expired' | 'confirmed'
+  uid?: string
+  nickname?: string
+  avatar?: string
+  vip?: number
+  cookie?: string
+}
+
+function collectSetCookies(res: Response): Record<string, string> {
+  const out: Record<string, string> = {}
+  const list: string[] = typeof (res.headers as any).getSetCookie === 'function' ? (res.headers as any).getSetCookie() : []
+  for (const raw of list) {
+    const first = String(raw).split(';')[0]
+    const idx = first.indexOf('=')
+    if (idx > 0) out[first.slice(0, idx).trim()] = first.slice(idx + 1).trim()
+  }
+  return out
+}
+
+function joinCookies(parts: Record<string, string>[]): string {
+  const merged: Record<string, string> = {}
+  for (const p of parts) Object.assign(merged, p)
+  return Object.entries(merged)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ')
+}
+
+export async function qrCreate(): Promise<{ key: string; qr: string }> {
+  const res = await fetch(`${MIGU_PASSPORT}/api/qrcWeb/qrcLogin?sourceid=${MIGU_SOURCEID}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'User-Agent': UA },
+    body: `isAsync=true&sourceid=${MIGU_SOURCEID}`,
+  })
+  const data = (await res.json()) as any
+  const key = String(data?.result?.qrc_sessionid || '')
+  const qr = String(data?.result?.qrcUrl || '')
+  if (!key || !qr) throw new HttpError('获取咪咕二维码失败', 502)
+  return { key, qr }
+}
+
+async function miguUserInfo(cookie: string) {
+  try {
+    const res = await fetch(MIGU_USERINFO_URL, {
+      headers: { 'User-Agent': UA, Cookie: cookie },
+    })
+    const data = (await res.json()) as any
+    const u = data?.userInfoItem
+    if (u?.userId) {
+      return {
+        uid: String(u.userId),
+        nickname: String(u.nickName || '').trim() || `咪咕 ${u.userId}`,
+        avatar: String(u.smallIcon || ''),
+      }
+    }
+  } catch {
+    /* 用户信息拿不到不影响登录 */
+  }
+  return null
+}
+
+export async function qrCheck(key: string): Promise<MiguQrCheck> {
+  const res = await fetch(`${MIGU_PASSPORT}/api/qrcWeb/qrcquery`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'User-Agent': UA },
+    body: `isAsync=true&sourceid=${MIGU_SOURCEID}&qrc_sessionid=${encodeURIComponent(key)}`,
+  })
+  const data = (await res.json()) as any
+  const status = Number(data?.status)
+  if (status === 4072) return { status: 'expired' }
+  if (status === 2000 && data?.result?.token) {
+    const token = String(data.result.token)
+    const redirect = String(data.result.redirectURL || data.result.redirectUrl || '')
+    const cookieParts: Record<string, string>[] = [collectSetCookies(res)]
+    if (redirect) {
+      try {
+        const cr = await fetch(`${redirect}?token=${encodeURIComponent(token)}`, {
+          headers: { 'User-Agent': UA, Referer: 'https://passport.migu.cn/' },
+          redirect: 'manual',
+        })
+        cookieParts.push(collectSetCookies(cr))
+      } catch {
+        /* 忽略，下面用已有 cookie 继续 */
+      }
+    }
+    const cookie = joinCookies(cookieParts)
+    const info = await miguUserInfo(cookie)
+    return {
+      status: 'confirmed',
+      uid: info?.uid || '',
+      nickname: info?.nickname || '咪咕音乐',
+      avatar: info?.avatar || '',
+      vip: 0,
+      cookie,
+    }
+  }
+  // 4074 未扫码；其余（含未知）一律继续等待
+  return { status: 'waiting' }
+}
+
+export async function getProfile(cookie: string) {
+  const info = await miguUserInfo(cookie)
+  if (info) return { nickname: info.nickname, avatar: info.avatar, vip: 0, uid: info.uid }
   return { nickname: '咪咕账号', avatar: '', vip: 0, uid: '' }
 }
