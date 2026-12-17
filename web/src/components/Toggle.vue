@@ -14,10 +14,10 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
       role="switch"
       :aria-checked="modelValue"
       class="relative h-6 w-11 shrink-0 rounded-full transition"
-      :class="modelValue ? 'bg-gradient-to-r from-violet-500 to-cyan-400' : 'bg-white/10'"
+      :class="modelValue ? 'k-toggle-on' : 'k-toggle-off'"
       @click.prevent="emit('update:modelValue', !modelValue)"
     >
-      <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" :class="modelValue ? 'left-[22px]' : 'left-0.5'" />
+      <span class="k-keep-white absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" :class="modelValue ? 'left-[22px]' : 'left-0.5'" />
     </button>
   </label>
 </template>

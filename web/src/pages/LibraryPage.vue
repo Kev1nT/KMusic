@@ -561,7 +561,7 @@ onMounted(loadRoots)
       </section>
     </div>
 
-    <div v-if="organizeOpen" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" @click.self="organizeOpen = false">
+    <div v-if="organizeOpen" class="fixed inset-0 z-50 grid place-items-center k-overlay-dark p-4" @click.self="organizeOpen = false">
       <div class="glass flex max-h-[90vh] w-full max-w-2xl flex-col rounded-3xl p-5">
         <div class="flex items-center justify-between gap-3">
           <div>
@@ -602,14 +602,14 @@ onMounted(loadRoots)
           <button :disabled="organizeLoading" class="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-200 disabled:opacity-50" @click="previewOrganize">
             <Loader2 v-if="organizeLoading" :size="12" class="animate-spin" /> 预览
           </button>
-          <button :disabled="organizeExecuting || !organizePreview || !organizePreview.moved" class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50" @click="executeOrganize">
+          <button :disabled="organizeExecuting || !organizePreview || !organizePreview.moved" class="k-btn k-btn-primary flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50" @click="executeOrganize">
             <Loader2 v-if="organizeExecuting" :size="12" class="animate-spin" /> 开始整理
           </button>
         </div>
       </div>
     </div>
 
-    <div v-if="missingOpen" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" @click.self="missingOpen = false">
+    <div v-if="missingOpen" class="fixed inset-0 z-50 grid place-items-center k-overlay-dark p-4" @click.self="missingOpen = false">
       <div class="glass w-full max-w-md rounded-3xl p-5">
         <div class="flex items-center justify-between gap-3">
           <div>
@@ -626,7 +626,7 @@ onMounted(loadRoots)
         </div>
         <div class="mt-5 flex justify-end gap-2">
           <button class="rounded-xl px-3.5 py-2 text-xs text-zinc-400 hover:bg-white/5" @click="missingOpen = false">取消</button>
-          <button :disabled="missingScanning" class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50" @click="startMissingScan">
+          <button :disabled="missingScanning" class="k-btn k-btn-primary flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50" @click="startMissingScan">
             <Loader2 v-if="missingScanning" :size="12" class="animate-spin" />
             <SearchCheck v-else :size="12" />
             {{ missingScanning ? '扫描中…' : '开始扫描' }}
@@ -635,7 +635,7 @@ onMounted(loadRoots)
       </div>
     </div>
 
-    <div v-if="tagOpen" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" @click.self="tagOpen = false">
+    <div v-if="tagOpen" class="fixed inset-0 z-50 grid place-items-center k-overlay-dark p-4" @click.self="tagOpen = false">
       <div class="glass w-full max-w-md rounded-3xl p-5">
         <div class="flex items-center justify-between">
           <h2 class="flex items-center gap-2 text-sm font-semibold"><Tags :size="15" class="text-violet-300" /> 编辑标签</h2>
@@ -650,7 +650,7 @@ onMounted(loadRoots)
           <p class="text-[10px] text-zinc-600">封面：{{ tagInfo?.coverPath || (tagInfo?.hasEmbeddedCover ? '已内嵌' : '缺失') }} · 歌词：{{ tagInfo?.lyricPath ? '有' : '缺失' }}</p>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" class="rounded-xl px-3 py-2 text-xs text-zinc-400 hover:bg-white/5" @click="tagOpen = false">取消</button>
-            <button type="submit" :disabled="tagSaving" class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+            <button type="submit" :disabled="tagSaving" class="k-btn k-btn-primary flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50">
               <Loader2 v-if="tagSaving" :size="12" class="animate-spin" /> 保存
             </button>
           </div>

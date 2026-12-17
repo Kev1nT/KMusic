@@ -107,8 +107,8 @@ defineExpose({ show })
   <Teleport to="body">
     <Transition name="cmdk">
       <div v-if="visible" class="fixed inset-0 z-[80] flex items-start justify-center px-4 pt-[12vh]" @click.self="visible = false">
-        <div class="absolute inset-0 bg-black/55 backdrop-blur-sm" @click="visible = false" />
-        <div class="relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-[#14161d]/95 shadow-2xl shadow-black/60 backdrop-blur-2xl">
+        <div class="absolute inset-0 k-overlay-dark backdrop-blur-sm" @click="visible = false" />
+        <div class="relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 k-panel-dark shadow-2xl shadow-black/60 backdrop-blur-2xl">
           <div class="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3">
             <Search :size="18" class="shrink-0 text-zinc-500" />
             <input

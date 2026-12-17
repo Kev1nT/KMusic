@@ -31,8 +31,8 @@ window.addEventListener('keydown', onKeydown)
 </script>
 
 <template>
-  <div v-if="dialog.open" class="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm" @click.self="dialog.close(dialog.mode === 'prompt' ? null : false)">
-    <div class="w-full max-w-md rounded-3xl border border-white/10 bg-[#11141b] p-5 shadow-2xl shadow-black/50">
+  <div v-if="dialog.open" class="fixed inset-0 z-[100] flex items-center justify-center k-overlay-dark p-4 backdrop-blur-sm" @click.self="dialog.close(dialog.mode === 'prompt' ? null : false)">
+    <div class="w-full max-w-md rounded-3xl border border-white/10 k-panel-dark p-5 shadow-2xl shadow-black/50">
       <div class="flex items-start gap-3">
         <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl" :class="dialog.danger ? 'bg-rose-500/15 text-rose-300' : 'bg-violet-500/15 text-violet-300'">
           <AlertTriangle v-if="dialog.danger" :size="18" />
@@ -61,8 +61,8 @@ window.addEventListener('keydown', onKeydown)
           {{ dialog.cancelText }}
         </button>
         <button
-          class="rounded-xl px-4 py-2 text-xs font-semibold text-white transition"
-          :class="dialog.danger ? 'bg-rose-600 hover:bg-rose-500' : 'bg-gradient-to-r from-violet-600 to-cyan-500 hover:brightness-110'"
+          class="rounded-lg px-4 py-2 text-xs font-semibold transition"
+          :class="dialog.danger ? 'bg-rose-600 text-white hover:bg-rose-500' : 'k-btn-primary'"
           @click="confirm"
         >
           {{ dialog.confirmText }}

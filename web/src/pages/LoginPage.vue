@@ -90,7 +90,7 @@ async function submit() {
           <button
             type="submit"
             :disabled="auth.loading || !password"
-            class="group flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 to-cyan-400 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            class="k-btn k-btn-primary group flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Loader2 v-if="auth.loading" :size="16" class="animate-spin" />
             <span>{{ auth.loading ? '正在进入' : '进入音乐库' }}</span>

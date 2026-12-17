@@ -169,27 +169,24 @@ onMounted(() => {
     </header>
 
     <section class="rise" style="animation-delay: 40ms">
-      <form
-        class="group relative flex items-center gap-2 rounded-3xl border border-white/10 bg-white/[0.04] p-2 shadow-2xl shadow-black/20 transition focus-within:border-violet-400/40 focus-within:bg-white/[0.06] focus-within:ring-4 focus-within:ring-violet-500/10"
-        @submit.prevent="runSearch()"
-      >
-        <Search :size="20" class="ml-2 shrink-0 text-zinc-500" />
+      <form class="k-searchbar k-searchbar-lg" @submit.prevent="runSearch()">
+        <Search :size="19" class="k-searchbar-icon" />
         <input
           v-model="keyword"
-          class="min-w-0 flex-1 bg-transparent px-1 py-3 text-[15px] text-zinc-100 outline-none placeholder:text-zinc-600"
+          class="k-searchbar-input"
           :placeholder="'歌名、专辑或歌手，例如：晴天 / 叶惠美 / 周杰伦'"
           autocomplete="off"
         />
-        <button v-if="keyword" type="button" class="grid h-8 w-8 place-items-center rounded-full text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200" @click="keyword = ''">
+        <button v-if="keyword" type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200" @click="keyword = ''">
           <X :size="15" />
         </button>
         <button
           type="submit"
           :disabled="loading || !keyword.trim()"
-          class="flex shrink-0 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 disabled:opacity-40 sm:px-5"
+          class="k-searchbar-btn k-searchbar-btn-wide disabled:opacity-40"
         >
-          <Loader2 v-if="loading" :size="15" class="animate-spin" />
-          <Search v-else :size="15" />
+          <Loader2 v-if="loading" :size="16" class="animate-spin" />
+          <Search v-else :size="16" />
           <span class="hidden sm:inline">搜索</span>
         </button>
       </form>
@@ -318,11 +315,8 @@ onMounted(() => {
     </template>
 
     <section v-else class="rise flex flex-col items-center justify-center py-16 text-center sm:py-24">
-      <div class="relative">
-        <div class="absolute inset-0 rounded-full bg-violet-500/20 blur-2xl" />
-        <div class="pulse-ring relative grid h-20 w-20 place-items-center rounded-[28px] border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02]">
-          <Disc3 :size="30" class="text-violet-300" />
-        </div>
+      <div class="grid h-16 w-16 place-items-center rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+        <Disc3 :size="26" class="text-zinc-500" />
       </div>
       <p class="mt-6 text-sm text-zinc-300">输入歌名、专辑或歌手开始</p>
       <p class="mt-1.5 max-w-xs text-xs leading-relaxed text-zinc-600">支持无损与 Hi-Res 下载，自动刮削封面、歌词与 NFO</p>

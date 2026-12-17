@@ -306,8 +306,8 @@ async function remove(id: number) {
 
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="open" class="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6" @click.self="open = false">
-          <div class="w-full max-w-lg overflow-hidden rounded-t-3xl border border-white/10 bg-[#0d0f15] shadow-2xl sm:rounded-3xl">
+        <div v-if="open" class="fixed inset-0 z-[70] flex items-end justify-center k-overlay-dark p-0 backdrop-blur-sm sm:items-center sm:p-6" @click.self="open = false">
+          <div class="w-full max-w-lg overflow-hidden rounded-t-3xl border border-white/10 k-panel-dark shadow-2xl sm:rounded-3xl">
             <div class="space-y-2.5 border-b border-white/[0.06] px-5 py-3.5">
               <div class="flex items-center justify-between">
                 <div class="flex gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
@@ -345,7 +345,7 @@ async function remove(id: number) {
                   <div v-if="!qr" class="grid h-40 w-40 place-items-center rounded-2xl border border-white/10 bg-white/[0.03] text-zinc-600">
                     <Smartphone :size="30" />
                   </div>
-                  <img v-else :src="qr.qr" class="h-40 w-40 rounded-2xl bg-white p-2" alt="QQ 登录二维码" />
+                  <img v-else :src="qr.qr" class="k-keep-white h-40 w-40 rounded-2xl bg-white p-2" alt="QQ 登录二维码" />
                   <p class="mt-4 text-sm text-zinc-300">
                     {{ qr ? qrMessage(qr.status) : '点击下方按钮获取二维码' }}
                   </p>
@@ -417,7 +417,7 @@ async function remove(id: number) {
               <button
                 v-if="mode === 'cookie'"
                 :disabled="submitting"
-                class="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-cyan-400 px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+                class="k-btn k-btn-primary flex items-center gap-2 rounded-lg px-4 py-2 text-xs disabled:opacity-50"
                 @click="provider === 'apple' ? submitApple() : submitCookie()"
               >
                 <Loader2 v-if="submitting" :size="14" class="animate-spin" />

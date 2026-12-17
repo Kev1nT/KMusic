@@ -123,7 +123,7 @@ watch(
           </div>
           <button
             :disabled="downloading"
-            class="mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-violet-600/20 transition hover:brightness-110 disabled:opacity-50"
+            class="k-btn k-btn-primary mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs disabled:opacity-50"
             @click="downloadAll"
           >
             <Loader2 v-if="downloading" :size="14" class="animate-spin" />

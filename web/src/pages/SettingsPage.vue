@@ -12,14 +12,19 @@ import {
   Wand2,
   UserCheck,
   Check,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-vue-next'
 import { useAppStore } from '@/stores/app'
 import { useToast } from '@/stores/toast'
+import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import type { Quality, Settings } from '@/lib/api'
 import PageHeader from '@/components/PageHeader.vue'
 import Toggle from '@/components/Toggle.vue'
 
 const app = useAppStore()
+const theme = useThemeStore()
 const toast = useToast()
 const saving = ref(false)
 const dirty = ref(false)
@@ -71,6 +76,12 @@ const metaToggles = [
   { key: 'embedLyrics', label: '内嵌歌词', desc: '写入 LYRICS 标签' },
   { key: 'writeLrc', label: '旁挂 .lrc', desc: '同名歌词文件' },
   { key: 'writeNfo', label: '生成 album.nfo / cover.jpg', desc: 'Emby、Jellyfin 刮削用' },
+]
+
+const themeOptions: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
+  { id: 'dark', label: '深色', icon: Moon },
+  { id: 'light', label: '浅色', icon: Sun },
+  { id: 'system', label: '跟随系统', icon: Monitor },
 ]
 
 const tokens = ['{artist}', '{artists}', '{album}', '{title}', '{track:02d}', '{year}', '{ext}']
@@ -310,6 +321,24 @@ onMounted(async () => {
 
         <!-- 过滤 -->
         <template v-else-if="active === 'filter'">
+          <section class="k-card rise mb-4 p-5">
+            <h2 class="flex items-center gap-2 text-sm font-semibold"><Sun :size="16" class="text-amber-300" /> 外观</h2>
+            <p class="mt-1 text-xs text-zinc-500">只影响当前浏览器，设置保存在本机</p>
+            <div class="mt-3 grid grid-cols-3 gap-2">
+              <button
+                v-for="opt in themeOptions"
+                :key="opt.id"
+                class="flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs transition"
+                :class="theme.mode === opt.id
+                  ? 'border-white/25 bg-white/[0.1] font-medium text-white'
+                  : 'border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/15 hover:text-zinc-200'"
+                @click="theme.setMode(opt.id)"
+              >
+                <component :is="opt.icon" :size="14" />
+                {{ opt.label }}
+              </button>
+            </div>
+          </section>
           <section class="k-card rise p-5">
             <h2 class="flex items-center gap-2 text-sm font-semibold"><Ban :size="16" class="text-rose-300" /> 屏蔽关键词</h2>
             <p class="mt-1 text-xs text-zinc-500">命中以下词的歌曲不会被下载，适合过滤伴奏、消音、铃声等版本。每行一个词。</p>
@@ -326,14 +355,14 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- 悬浮保存栏 -->
-    <div class="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.07] bg-[#0a0b10]/85 backdrop-blur-xl lg:pl-[76px]">
-      <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+    <!-- 悬浮保存按钮（无整条背景） -->
+    <div class="k-settings-savebar pointer-events-none fixed inset-x-0 bottom-0 z-30 lg:pl-[76px]">
+      <div class="mx-auto flex max-w-7xl items-center justify-end gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <p class="hidden items-center gap-2 text-[11px] text-zinc-500 sm:flex">
           <Check v-if="!dirty" :size="13" class="text-emerald-400" />
           <span>{{ dirty ? '有未保存的修改，记得保存' : '所有设置已保存' }}</span>
         </p>
-        <button :disabled="saving" class="k-btn k-btn-primary ml-auto px-5 py-2.5" @click="save">
+        <button :disabled="saving" class="k-btn k-btn-primary pointer-events-auto ml-auto rounded-full px-5 py-2.5 shadow-[0_16px_36px_-14px_rgba(0,0,0,0.9)]" @click="save">
           <Loader2 v-if="saving" :size="14" class="animate-spin" />
           <Save v-else :size="14" />
           保存设置

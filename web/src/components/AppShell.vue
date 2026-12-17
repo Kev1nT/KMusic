@@ -14,10 +14,13 @@ import {
   LogOut,
   Command,
   Terminal,
+  Sun,
+  Moon,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { usePlayerStore } from '@/stores/player'
+import { useThemeStore } from '@/stores/theme'
 import { accountAvatar, handleAvatarError } from '@/lib/accountAvatar'
 import Toaster from './Toaster.vue'
 import DialogHost from './DialogHost.vue'
@@ -30,39 +33,56 @@ const route = useRoute()
 const auth = useAuthStore()
 const app = useAppStore()
 const player = usePlayerStore()
+const theme = useThemeStore()
 const cmdk = ref<InstanceType<typeof CommandPalette> | null>(null)
 const logOpen = ref(false)
 
 const nav = [
   { name: 'dashboard', label: '首页', icon: LayoutDashboard, group: 0 },
   { name: 'search', label: '搜索', icon: Search, group: 0 },
-  { name: 'apple', label: 'Apple Music', icon: Music2, group: 0 },
+  { name: 'apple', label: 'Apple Music', short: 'Apple', icon: Music2, group: 0 },
   { name: 'library', label: '媒体库', icon: Library, group: 1 },
   { name: 'playlists', label: '歌单', icon: ListMusic, group: 1 },
   { name: 'tasks', label: '下载', icon: ArrowDownToLine, group: 1 },
   { name: 'accounts', label: '账号', icon: Users, group: 2 },
   { name: 'settings', label: '设置', icon: Settings, group: 2 },
 ]
-/** 移动端左侧胶囊的 4 个入口（搜索单独做成右侧圆球） */
-const mobileCapsuleNav = nav.filter((item) => ['dashboard', 'playlists', 'tasks', 'settings'].includes(item.name))
+/** 移动端左侧胶囊的功能入口（搜索单独做成右侧圆球） */
+const mobileCapsuleOrder = ['dashboard', 'playlists', 'tasks', 'library', 'apple', 'settings']
+const mobileCapsuleNav = mobileCapsuleOrder
+  .map((name) => nav.find((item) => item.name === name)!)
+  .filter(Boolean)
+const capsuleLabel = (item: { label: string; short?: string }) => item.short || item.label
 
-/** 向下滚动时把左侧胶囊收成一个「首页」圆球；向上滚 / 回顶部时重新展开 */
+/** 向下滚动时把左侧胶囊收成一个圆球；向上滚 / 回顶部时重新展开 */
 const bottomCollapsed = ref(false)
+const scroller = ref<HTMLElement | null>(null)
 let lastScrollY = 0
 
-function onWindowScroll() {
-  const y = window.scrollY || document.documentElement.scrollTop || 0
+/** 桌面端滚动发生在 main 内部容器，移动端是 window；两处都读 */
+function currentScrollTop() {
+  const el = scroller.value
+  if (el && el.scrollTop > 0) return el.scrollTop
+  return window.scrollY || document.documentElement.scrollTop || 0
+}
+
+function handleScrollY(y: number) {
   if (y <= 24) bottomCollapsed.value = false
   else if (y > lastScrollY + 4) bottomCollapsed.value = true
   else if (y < lastScrollY - 4) bottomCollapsed.value = false
   lastScrollY = y
 }
 
+function onWindowScroll() {
+  handleScrollY(currentScrollTop())
+}
+
 watch(
   () => route.fullPath,
   () => {
     bottomCollapsed.value = false
-    lastScrollY = window.scrollY || 0
+    scroller.value?.scrollTo({ top: 0 })
+    lastScrollY = 0
   },
 )
 
@@ -72,6 +92,13 @@ const bottomOffset = computed(() =>
 )
 
 const active = computed(() => String(route.name || ''))
+const activeNavItem = computed(() => nav.find((item) => item.name === active.value))
+const collapsedIcon = computed(() => {
+  if (activeNavItem.value) return activeNavItem.value.icon
+  if (active.value === 'album') return Disc3
+  if (active.value === 'artist') return Users
+  return LayoutDashboard
+})
 const account = computed(() => app.defaultAccount)
 const accountAvatarUrl = computed(() => accountAvatar(account.value))
 const activeTasks = computed(() => app.stats?.active || 0)
@@ -89,28 +116,39 @@ const titleMap: Record<string, string> = {
 }
 const pageTitle = computed(() => titleMap[active.value] || 'KMusic')
 
+/** 展开状态下再次点击当前页面入口 → 回到页面顶部 */
+function onCapsuleItemClick(name: string, e: MouseEvent) {
+  if (name !== active.value) return
+  e.preventDefault()
+  scroller.value?.scrollTo({ top: 0, behavior: 'smooth' })
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
 onMounted(() => {
   app.loadAccounts().catch(() => {})
   app.loadStats().catch(() => {})
-  lastScrollY = window.scrollY || 0
+  lastScrollY = currentScrollTop()
   window.addEventListener('scroll', onWindowScroll, { passive: true })
+  scroller.value?.addEventListener('scroll', onWindowScroll, { passive: true })
 })
 
-onUnmounted(() => window.removeEventListener('scroll', onWindowScroll))
+onUnmounted(() => {
+  window.removeEventListener('scroll', onWindowScroll)
+  scroller.value?.removeEventListener('scroll', onWindowScroll)
+})
 </script>
 
 <template>
-  <div class="relative min-h-full">
-    <!-- 环境光 -->
-    <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-      <div class="absolute -top-40 left-1/4 h-[520px] w-[520px] rounded-full bg-violet-600/20 blur-[140px]" />
-      <div class="absolute top-1/3 -right-40 h-[460px] w-[460px] rounded-full bg-cyan-500/10 blur-[140px]" />
-      <div class="absolute -bottom-52 left-0 h-[420px] w-[420px] rounded-full bg-fuchsia-600/10 blur-[140px]" />
-      <div class="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.04)_1px,transparent_0)] [background-size:28px_28px] opacity-50" />
+  <div class="relative min-h-full lg:h-screen lg:overflow-hidden" :style="{ '--mobile-nav-bottom': bottomOffset }">
+    <!-- 极淡的网格纹理（无彩色光晕） -->
+    <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden k-app-backdrop">
+      <div class="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.035)_1px,transparent_0)] [background-size:32px_32px] opacity-40" />
     </div>
 
+    <!-- 桌面外壳：左侧 rail 与顶栏同底色连成一体，右侧内容为独立圆角卡片 -->
+    <div class="lg:flex lg:h-full">
     <!-- 桌面图标 rail -->
-    <aside class="fixed inset-y-0 left-0 z-40 hidden w-[76px] flex-col items-center border-r border-white/[0.06] bg-black/25 py-5 backdrop-blur-2xl lg:flex">
+    <aside class="hidden w-[76px] shrink-0 flex-col items-center py-5 lg:flex">
       <RouterLink to="/" class="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-cyan-400 shadow-lg shadow-violet-500/30">
         <Disc3 :size="22" class="text-white" />
       </RouterLink>
@@ -132,7 +170,7 @@ onUnmounted(() => window.removeEventListener('scroll', onWindowScroll))
               v-if="item.name === 'tasks' && activeTasks"
               class="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-violet-500 px-1 text-[9px] font-bold text-white"
             >{{ activeTasks }}</span>
-            <span class="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg border border-white/10 bg-[#151821] px-2.5 py-1 text-xs text-zinc-200 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+            <span class="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg border border-white/10 k-panel-dark px-2.5 py-1 text-xs text-zinc-200 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
               {{ item.label }}
             </span>
           </RouterLink>
@@ -142,13 +180,40 @@ onUnmounted(() => window.removeEventListener('scroll', onWindowScroll))
       <div class="mt-auto flex flex-col items-center gap-2">
         <button class="group relative grid h-10 w-10 place-items-center rounded-full transition hover:bg-white/5" @click="auth.logout()">
           <LogOut :size="18" class="text-zinc-600 transition group-hover:text-zinc-300" />
-          <span class="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg border border-white/10 bg-[#151821] px-2.5 py-1 text-xs text-zinc-200 opacity-0 transition-opacity group-hover:opacity-100">退出登录</span>
+          <span class="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg border border-white/10 k-panel-dark px-2.5 py-1 text-xs text-zinc-200 opacity-0 transition-opacity group-hover:opacity-100">退出登录</span>
         </button>
       </div>
     </aside>
 
-    <!-- 桌面顶栏 -->
-    <header class="sticky top-0 z-30 hidden items-center gap-3 border-b border-white/[0.06] bg-[#07080b]/70 px-6 py-2.5 backdrop-blur-xl lg:flex lg:pl-[100px]">
+    <div class="flex min-w-0 flex-1 flex-col lg:h-full lg:pb-3 lg:pr-3">
+    <!-- 移动端顶栏 -->
+    <header class="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] k-panel-dark px-4 py-3 backdrop-blur-xl lg:hidden">
+      <div class="flex items-center gap-2.5">
+        <div class="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400">
+          <Disc3 :size="17" class="text-white" />
+        </div>
+        <span class="text-sm font-semibold tracking-tight">{{ pageTitle }}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-400" @click="cmdk?.show()">
+          <Search :size="15" />
+        </button>
+        <button class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-400" :title="theme.isLight ? '切换到深色' : '切换到浅色'" @click="theme.toggle()">
+          <Sun v-if="theme.isLight" :size="15" />
+          <Moon v-else :size="15" />
+        </button>
+        <button class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-400" title="程序日志" @click="logOpen = true">
+          <Terminal :size="15" />
+        </button>
+        <RouterLink to="/accounts" class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5">
+          <img v-if="accountAvatarUrl" :src="accountAvatarUrl" class="h-8 w-8 rounded-full object-cover" alt="" @error="handleAvatarError(account, $event)" />
+          <Users v-else :size="15" class="text-zinc-400" />
+        </RouterLink>
+      </div>
+    </header>
+
+    <!-- 桌面顶栏：与左侧 rail 同底色、无分隔，连成一体 -->
+    <header class="z-30 hidden shrink-0 items-center gap-3 px-5 py-2.5 lg:flex">
       <h2 class="text-sm font-semibold tracking-tight text-zinc-300">{{ pageTitle }}</h2>
       <button
         class="ml-auto flex w-72 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-zinc-500 transition hover:border-white/15 hover:bg-white/[0.05]"
@@ -157,6 +222,14 @@ onUnmounted(() => window.removeEventListener('scroll', onWindowScroll))
         <Search :size="14" />
         <span class="flex-1 text-left">搜索或跳转…</span>
         <kbd class="flex items-center gap-0.5 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px]"><Command :size="10" />K</kbd>
+      </button>
+      <button
+        class="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:text-white"
+        :title="theme.isLight ? '切换到深色' : '切换到浅色'"
+        @click="theme.toggle()"
+      >
+        <Sun v-if="theme.isLight" :size="16" />
+        <Moon v-else :size="16" />
       </button>
       <button
         class="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:text-white"
@@ -176,72 +249,57 @@ onUnmounted(() => window.removeEventListener('scroll', onWindowScroll))
       </RouterLink>
     </header>
 
-    <!-- 移动端顶栏 -->
-    <header class="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] bg-[#07080b]/85 px-4 py-3 backdrop-blur-xl lg:hidden">
-      <div class="flex items-center gap-2.5">
-        <div class="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400">
-          <Disc3 :size="17" class="text-white" />
-        </div>
-        <span class="text-sm font-semibold tracking-tight">{{ pageTitle }}</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <button class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-400" @click="cmdk?.show()">
-          <Search :size="15" />
-        </button>
-        <button class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-zinc-400" title="程序日志" @click="logOpen = true">
-          <Terminal :size="15" />
-        </button>
-        <RouterLink to="/accounts" class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5">
-          <img v-if="accountAvatarUrl" :src="accountAvatarUrl" class="h-8 w-8 rounded-full object-cover" alt="" @error="handleAvatarError(account, $event)" />
-          <Users v-else :size="15" class="text-zinc-400" />
-        </RouterLink>
-      </div>
-    </header>
-
-    <main class="lg:pl-[76px]">
-      <div class="mx-auto w-full max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:pt-8 lg:pb-32">
+    <!-- 桌面：右侧圆角内容卡片 -->
+    <div class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:rounded-3xl lg:border lg:border-white/[0.08] lg:k-panel-dark lg:backdrop-blur-2xl">
+    <main ref="scroller" class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <div class="mx-auto w-full max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:px-6 lg:pt-6 lg:pb-28">
         <RouterView />
       </div>
     </main>
+    </div>
+    </div>
+    </div>
 
-    <!-- 移动端底部悬浮胶囊（iOS 27 风格）：左边 4 项胶囊，右边搜索圆球 -->
+    <!-- 移动端底部悬浮胶囊（iOS 27 风格）：左侧功能胶囊 + 右侧搜索圆球；下滑收起成当前页图标 -->
     <div
-      class="pointer-events-none fixed inset-x-0 z-40 flex items-end justify-between gap-3 px-4 lg:hidden"
+      class="pointer-events-none fixed inset-x-0 z-40 flex items-end justify-between gap-5 px-4 lg:hidden"
       :style="{ bottom: bottomOffset }"
     >
       <Transition name="capsule" mode="out-in">
         <nav
           v-if="!bottomCollapsed"
           key="capsule"
-          class="pointer-events-auto flex items-center gap-0.5 rounded-full border border-white/15 bg-white/[0.08] p-1.5 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+          class="k-mobile-capsule pointer-events-auto flex h-14 flex-1 items-center justify-between gap-0.5 rounded-full border border-white/15 bg-white/[0.08] p-1 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
         >
           <RouterLink
             v-for="item in mobileCapsuleNav"
             :key="item.name"
             :to="{ name: item.name }"
-            class="relative flex h-14 w-12 flex-col items-center justify-center gap-0.5 rounded-full text-[9px] leading-none transition-colors"
+            class="relative flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[8px] leading-[1.05] transition-colors"
             :class="active === item.name ? 'bg-white/[0.16] text-white' : 'text-zinc-400'"
             :aria-label="item.label"
+            @click="onCapsuleItemClick(item.name, $event)"
           >
             <component :is="item.icon" :size="18" />
-            <span>{{ item.label }}</span>
+            <span class="max-w-full truncate">{{ capsuleLabel(item) }}</span>
             <span v-if="item.name === 'tasks' && activeTasks" class="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-violet-400" />
           </RouterLink>
         </nav>
-        <RouterLink
+        <button
           v-else
           key="ball"
-          :to="{ name: 'dashboard' }"
-          class="pointer-events-auto grid h-14 w-14 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-white shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
-          aria-label="首页"
+          type="button"
+          class="k-mobile-capsule pointer-events-auto grid h-14 w-14 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-white shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+          :aria-label="`展开导航：${activeNavItem?.label || '当前页面'}`"
+          @click="bottomCollapsed = false"
         >
-          <LayoutDashboard :size="20" />
-        </RouterLink>
+          <component :is="collapsedIcon" :size="20" />
+        </button>
       </Transition>
 
       <RouterLink
         :to="{ name: 'search' }"
-        class="pointer-events-auto grid h-14 w-14 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-200 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+        class="k-mobile-capsule pointer-events-auto grid h-14 w-14 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-200 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
         aria-label="搜索"
       >
         <Search :size="20" />

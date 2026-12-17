@@ -270,7 +270,7 @@ onUnmounted(() => {
       </div>
       <button
         :disabled="importing || !importInput.trim()"
-        class="flex items-center gap-1.5 rounded-xl border border-violet-400/20 bg-violet-500/10 px-3.5 py-2 text-xs font-medium text-violet-200 transition hover:bg-violet-500/15 disabled:opacity-50"
+        class="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-300 transition hover:border-white/15 hover:text-white disabled:opacity-50"
         @click="importPlaylist"
       >
         <Loader2 v-if="importing" :size="13" class="animate-spin" />
@@ -337,7 +337,7 @@ onUnmounted(() => {
               <Heart v-if="item.dirid === 201 || item.dirid === 5" :size="30" class="text-rose-300/70" />
               <ListMusic v-else :size="30" />
             </div>
-            <div v-if="loadingId === item.id" class="absolute inset-0 grid place-items-center bg-black/40">
+            <div v-if="loadingId === item.id" class="absolute inset-0 grid place-items-center k-image-scrim">
               <Loader2 :size="24" class="animate-spin text-white" />
             </div>
           </div>
@@ -368,7 +368,7 @@ onUnmounted(() => {
             <span v-else class="rounded-lg bg-emerald-400/10 px-2.5 py-2 text-[10px] text-emerald-300">已订阅</span>
             <button
               :disabled="downloading || !tracks.length"
-              class="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+              class="k-btn k-btn-primary flex items-center gap-2 rounded-lg px-4 py-2 text-xs disabled:opacity-40"
               @click="downloadAll"
             >
               <Loader2 v-if="downloading" :size="14" class="animate-spin" />

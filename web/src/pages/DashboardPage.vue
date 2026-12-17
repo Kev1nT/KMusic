@@ -96,18 +96,15 @@ onUnmounted(() => {
     <PageHeader label="Dashboard" :title="`${greeting}，今天想听点什么？`" desc="下载动态、媒体库概览与自动扫描进度，一屏掌握" />
 
     <!-- 搜索 -->
-    <form
-      class="rise flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-2 transition focus-within:border-violet-400/40 focus-within:ring-4 focus-within:ring-violet-500/10"
-      @submit.prevent="goSearch"
-    >
-      <Search :size="19" class="ml-2 shrink-0 text-zinc-500" />
+    <form class="rise k-searchbar" @submit.prevent="goSearch">
+      <Search :size="18" class="k-searchbar-icon" />
       <input
         v-model="word"
-        class="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-600"
+        class="k-searchbar-input"
         placeholder="搜索单曲、专辑或艺术家…"
       />
-      <button type="submit" class="k-btn k-btn-primary">
-        搜索 <ArrowRight :size="13" />
+      <button type="submit" class="k-searchbar-btn" aria-label="搜索">
+        <ArrowRight :size="16" />
       </button>
     </form>
 
@@ -119,11 +116,11 @@ onUnmounted(() => {
         :to="{ name: s.to }"
         class="k-tile group p-4"
       >
-        <div class="flex items-center justify-between">
-          <div class="grid h-9 w-9 place-items-center rounded-xl bg-white/[0.08] text-zinc-100">
+        <div class="flex items-start justify-between">
+          <div class="grid h-9 w-9 place-items-center rounded-lg border border-white/[0.06] bg-white/[0.04] text-zinc-300 transition group-hover:text-white">
             <component :is="s.icon" :size="17" />
           </div>
-          <ArrowRight :size="15" class="text-zinc-600 transition group-hover:translate-x-0.5 group-hover:text-zinc-300" />
+          <ArrowRight :size="15" class="mt-1 text-zinc-700 transition group-hover:translate-x-0.5 group-hover:text-zinc-400" />
         </div>
         <p class="mt-3 text-sm font-medium text-zinc-100">{{ s.label }}</p>
         <p class="mt-0.5 text-[11px] text-zinc-500">{{ s.desc }}</p>
@@ -162,7 +159,7 @@ onUnmounted(() => {
                 <span class="text-[10px] tabular-nums text-zinc-500">{{ task.progress }}%</span>
               </div>
               <div class="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.06]">
-                <div class="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all" :style="{ width: `${Math.max(3, task.progress)}%` }" />
+                <div class="h-full rounded-full bg-zinc-300 transition-all" :style="{ width: `${Math.max(3, task.progress)}%` }" />
               </div>
             </div>
           </div>
@@ -196,8 +193,8 @@ onUnmounted(() => {
 
       <div class="space-y-4">
         <!-- 自动扫描 -->
-        <section class="rise overflow-hidden rounded-3xl border border-violet-400/20 bg-gradient-to-br from-violet-500/[0.16] to-cyan-500/[0.05] p-5">
-          <div class="flex items-center gap-2 text-[11px] text-violet-200/80"><Timer :size="13" /> 下次自动扫描</div>
+        <section class="k-card rise overflow-hidden p-5">
+          <div class="flex items-center gap-2 text-[11px] text-zinc-500"><Timer :size="13" /> 下次自动扫描</div>
           <p class="mt-3 text-lg font-semibold text-zinc-100">{{ countdown || '暂无订阅' }}</p>
           <p class="mt-1 text-[11px] text-zinc-500">
             {{ data?.subscriptions?.enabled ? `${data.subscriptions.enabled} 个订阅运行中` : '在歌单页订阅后自动扫描' }}

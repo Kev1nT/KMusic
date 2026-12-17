@@ -304,7 +304,7 @@ onUnmounted(() => store.stopPolling())
     <!-- 多选操作栏 -->
     <div
       v-if="selecting"
-      class="rise glass sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl border-violet-400/25 bg-violet-500/[0.06] px-3.5 py-2.5"
+      class="k-card rise sticky top-2 z-20 flex flex-wrap items-center gap-2 px-3.5 py-2.5"
     >
       <button
         class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
@@ -496,7 +496,7 @@ onUnmounted(() => store.stopPolling())
         <div v-if="activeStatuses.includes(task.status)" class="mt-3 space-y-1.5">
           <div class="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
             <div
-              class="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all duration-500"
+              class="h-full rounded-full bg-zinc-300 transition-all duration-500"
               :style="{ width: `${Math.max(3, task.progress)}%` }"
             />
           </div>

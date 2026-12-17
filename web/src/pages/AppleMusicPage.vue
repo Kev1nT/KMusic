@@ -118,7 +118,7 @@ onMounted(() => {
         <button
           type="submit"
           :disabled="searching"
-          class="flex shrink-0 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-rose-500 to-fuchsia-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110 disabled:opacity-40"
+          class="k-btn k-btn-primary flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm disabled:opacity-40"
         >
           <Loader2 v-if="searching" :size="15" class="animate-spin" />
           <Search v-else :size="15" />
@@ -213,7 +213,7 @@ onMounted(() => {
               <button class="block w-full" title="打开歌单" @click="openAlbum(p.id)">
                 <div class="relative aspect-square overflow-hidden rounded-2xl bg-zinc-800 shadow-lg shadow-black/20 ring-1 ring-transparent transition group-hover:ring-fuchsia-400/40">
                   <img v-if="p.cover" :src="p.cover" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" alt="" />
-                  <span v-if="p.trackCount" class="absolute right-2 top-2 rounded-md bg-black/50 px-1.5 py-0.5 text-[10px] text-white/80">{{ p.trackCount }} 首</span>
+                  <span v-if="p.trackCount" class="absolute right-2 top-2 rounded-md k-image-scrim px-1.5 py-0.5 text-[10px] text-white/80">{{ p.trackCount }} 首</span>
                 </div>
               </button>
               <button class="mt-2 block w-full truncate text-left text-xs font-medium text-zinc-200 transition hover:text-violet-300" @click="openAlbum(p.id)">{{ p.name }}</button>
@@ -235,7 +235,7 @@ onMounted(() => {
                 <div class="relative aspect-square overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-900/40 to-zinc-800 shadow-lg shadow-black/20 ring-1 ring-cyan-400/20 transition group-hover:ring-cyan-300/60">
                   <img v-if="p.cover" :src="p.cover" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" alt="" />
                   <span class="absolute left-2 top-2 rounded-md bg-cyan-500/85 px-1.5 py-0.5 text-[10px] font-semibold text-white">ATMOS</span>
-                  <span v-if="p.trackCount" class="absolute right-2 top-2 rounded-md bg-black/50 px-1.5 py-0.5 text-[10px] text-white/80">{{ p.trackCount }} 首</span>
+                  <span v-if="p.trackCount" class="absolute right-2 top-2 rounded-md k-image-scrim px-1.5 py-0.5 text-[10px] text-white/80">{{ p.trackCount }} 首</span>
                 </div>
               </button>
               <button class="mt-2 block w-full truncate text-left text-xs font-medium text-zinc-200 transition hover:text-violet-300" @click="openAlbum(p.id)">{{ p.name }}</button>

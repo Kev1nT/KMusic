@@ -28,7 +28,7 @@ function closeAll() {
 <template>
   <div v-if="player.track">
     <!-- 底部迷你条 -->
-    <div class="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#0b0d12]/95 backdrop-blur-xl">
+    <div class="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 k-panel-dark backdrop-blur-xl">
       <div class="mx-auto flex max-w-7xl items-center gap-3 px-3 py-2.5 sm:gap-4 sm:px-6">
         <button class="flex min-w-0 flex-1 items-center gap-3 text-left" @click="player.expanded = true">
           <div class="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-zinc-800">
@@ -66,7 +66,7 @@ function closeAll() {
 
     <!-- 全屏播放页（仿 Apple Music） -->
     <Transition name="player">
-      <div v-if="player.expanded" class="fixed inset-0 z-[60] overflow-hidden bg-[#070708]">
+      <div v-if="player.expanded" class="fixed inset-0 z-[60] overflow-hidden k-panel-dark">
         <!-- amll 动态背景（Apple Music 风格流体渐变） -->
         <div class="absolute inset-0 overflow-hidden">
           <div class="absolute inset-0 opacity-80">

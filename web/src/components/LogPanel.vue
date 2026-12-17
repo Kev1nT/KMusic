@@ -107,7 +107,7 @@ const count = computed(() => logs.value.length)
 <template>
   <Teleport to="body">
     <Transition name="logslide">
-      <div v-if="open" class="fixed inset-y-0 right-0 z-[70] flex w-full max-w-[560px] flex-col border-l border-white/10 bg-[#0b0d12]/97 shadow-2xl shadow-black/60 backdrop-blur-2xl">
+      <div v-if="open" class="fixed inset-y-0 right-0 z-[70] flex w-full max-w-[560px] flex-col border-l border-white/10 k-panel-dark shadow-2xl shadow-black/60 backdrop-blur-2xl">
         <!-- 头 -->
         <div class="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3">
           <Terminal :size="16" class="text-violet-300" />

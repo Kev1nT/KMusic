@@ -17,7 +17,7 @@ const tones = {
       <div
         v-for="item in toast.items"
         :key="item.id"
-        class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-white/10 bg-[#12141b]/95 px-4 py-3 shadow-2xl shadow-black/50 backdrop-blur-xl"
+        class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-white/10 k-panel-dark px-4 py-3 shadow-2xl shadow-black/50 backdrop-blur-xl"
       >
         <component :is="icons[item.kind]" :size="18" :class="['mt-0.5 shrink-0', tones[item.kind]]" />
         <p class="flex-1 text-sm leading-relaxed text-zinc-200">{{ item.text }}</p>

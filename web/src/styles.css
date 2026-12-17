@@ -165,12 +165,10 @@ select optgroup {
     color: #f3f4f7;
   }
   .k-card {
-    border-radius: 1.5rem;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.018));
+    border-radius: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.025);
     backdrop-filter: blur(16px);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 18px 40px -28px rgba(0, 0, 0, 0.8);
   }
   .k-card-hover {
     transition:
@@ -186,7 +184,7 @@ select optgroup {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    border-radius: 0.9rem;
+    border-radius: 0.625rem;
     padding: 0.55rem 0.95rem;
     font-size: 0.8rem;
     font-weight: 550;
@@ -194,16 +192,15 @@ select optgroup {
     white-space: nowrap;
   }
   .k-btn-primary {
-    background: linear-gradient(120deg, #7c5cff 0%, #22d3ee 120%);
-    color: #fff;
-    box-shadow: 0 12px 26px -14px rgba(124, 92, 255, 0.9);
+    background: #f4f4f5;
+    color: #18181b;
+    font-weight: 600;
   }
   .k-btn-primary:hover {
-    filter: brightness(1.08);
-    transform: translateY(-1px);
+    background: #ffffff;
   }
   .k-btn-primary:active {
-    transform: translateY(0);
+    background: #e4e4e7;
   }
   .k-btn-ghost {
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -258,25 +255,25 @@ select optgroup {
   .k-tile {
     position: relative;
     overflow: hidden;
-    border-radius: 1.4rem;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    background: linear-gradient(135deg, rgba(124, 92, 255, 0.14), rgba(34, 211, 238, 0.05));
+    border-radius: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.025);
     transition:
-      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.28s ease;
+      background-color 0.18s ease,
+      border-color 0.18s ease;
   }
   .k-tile:hover {
-    transform: translateY(-3px);
-    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.12);
   }
 }
 
 @layer components {
   .k-input {
     width: 100%;
-    border-radius: 0.85rem;
+    border-radius: 0.65rem;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(0, 0, 0, 0.3);
+    background: rgba(255, 255, 255, 0.03);
     padding: 0.6rem 0.9rem;
     font-size: 0.8rem;
     color: #e7e9ee;
@@ -293,27 +290,26 @@ select optgroup {
   .k-seg {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    border-radius: 0.9rem;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border-radius: 0.625rem;
     border: 1px solid rgba(255, 255, 255, 0.07);
     background: rgba(255, 255, 255, 0.03);
   }
   .k-seg-item {
-    border-radius: 0.7rem;
-    padding: 0.4rem 0.8rem;
+    border-radius: 0.5rem;
+    padding: 0.375rem 0.75rem;
     font-size: 0.78rem;
     color: #a1a1aa;
-    transition: all 0.18s ease;
+    transition: color 0.15s ease, background-color 0.15s ease;
     white-space: nowrap;
   }
   .k-seg-item:hover {
     color: #fff;
   }
   .k-seg-active {
-    background: rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.1);
     color: #fff;
-    box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.9);
   }
 }
 
@@ -328,4 +324,354 @@ select optgroup {
 .capsule-leave-to {
   opacity: 0;
   transform: scale(0.72);
+}
+
+/* 移动端底部悬浮胶囊：为设置页的悬浮保存栏让位（胶囊的 bottom 值由 AppShell 的 --mobile-nav-bottom 给出） */
+@media (max-width: 1023px) {
+  .k-settings-savebar {
+    bottom: calc(var(--mobile-nav-bottom, env(safe-area-inset-bottom)) + 64px);
+  }
+}
+
+/* ==================== 浅色主题 ====================
+ * 实现方式：Tailwind v4 的每个颜色工具类都编译成 var(--color-*)，
+ * 因此只要在 html.light 下把这套变量重映射，全站 700+ 处写死的
+ * text-zinc-* / bg-white/N / border-white/N 就会自动翻转，无需逐个改模板。
+ *   - zinc 色阶整体倒置（500 ↔ 400，600 ↔ 300 ...）
+ *   - white / black 互换（深色底上的白叠层 → 浅色底上的黑叠层）
+ *   - 少数语义固定处（彩色底上的白字等）在下方用 .k-keep-* 单独钉死
+ */
+html.light {
+  /* 中性色阶倒置：深色模式下 50 最亮 → 浅色模式下 50 最深 */
+  --color-zinc-50: #18181b;
+  --color-zinc-100: #27272a;
+  --color-zinc-200: #3f3f46;
+  --color-zinc-300: #52525b;
+  --color-zinc-400: #71717a;
+  --color-zinc-500: #8b8b93;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-700: #c4c4cc;
+  --color-zinc-800: #e4e4e9;
+  --color-zinc-900: #f1f1f4;
+  --color-zinc-950: #f7f7f9;
+
+  /* 白色叠层在浅色下改为黑色叠层，黑底遮罩同理反向 */
+  --color-white: #101014;
+  --color-black: #ffffff;
+}
+
+/* 浅色下需要保留"真白"的地方（开关滑块、二维码底、播放三角等） */
+html.light .k-keep-white,
+html.light .k-keep-white.bg-white {
+  background-color: #ffffff !important;
+}
+html.light .k-keep-white-text {
+  color: #ffffff !important;
+}
+
+/* 浅色下的页面底色与文字 */
+html.light body {
+  background: #f4f5f7;
+  color: #1c1c21;
+}
+html.light ::selection {
+  background: rgba(139, 92, 246, 0.22);
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.16);
+  background-clip: content-box;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+  background-clip: content-box;
+}
+
+/* 玻璃卡片：浅色下用白色半透明 + 柔和描边与阴影 */
+html.light .k-card,
+html.light .glass {
+  border-color: rgba(16, 16, 24, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 16px 40px -28px rgba(16, 16, 32, 0.28);
+}
+html.light .k-card-hover:hover {
+  border-color: rgba(16, 16, 24, 0.16);
+}
+html.light .k-page-title {
+  color: #14141a;
+}
+html.light .k-label {
+  color: color-mix(in oklab, var(--color-accent) 72%, black 18%);
+}
+html.light .k-seg {
+  border-color: rgba(16, 16, 24, 0.08);
+  background: rgba(16, 16, 24, 0.04);
+}
+html.light .k-seg-item {
+  color: #5a5a66;
+}
+html.light .k-seg-item:hover {
+  color: #14141a;
+}
+html.light .k-seg-active {
+  background: #ffffff;
+  color: #14141a;
+  box-shadow: 0 4px 12px -6px rgba(16, 16, 32, 0.4);
+}
+
+/* 下拉框：浅色下改白底深字（覆盖全局的深色 !important 规则） */
+html.light select {
+  color-scheme: light;
+  background-color: #ffffff !important;
+  color: #1c1c21 !important;
+  border-color: rgba(16, 16, 24, 0.14) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%2352525b' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
+}
+html.light select option,
+html.light select optgroup {
+  background-color: #ffffff !important;
+  color: #1c1c21 !important;
+}
+
+/* 写死的深色面板/浮层（这些用的是 bg-[#xxxxxx] 十六进制，不走变量，需单独覆盖）。
+   深色下保持原本的深色玻璃，浅色下换成白色玻璃。 */
+.k-panel-dark {
+  background-color: rgba(11, 13, 18, 0.95);
+}
+html.light .k-panel-dark {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+
+/* 模态遮罩与图片上的暗压层：两种主题下都应是"压暗"，
+   而 --color-black 在浅色下被反转成白色，所以这些位置单独钉死为黑色半透明。 */
+.k-overlay-dark {
+  background-color: rgba(0, 0, 0, 0.6);
+}
+html.light .k-overlay-dark {
+  background-color: rgba(16, 16, 24, 0.34) !important;
+}
+.k-image-scrim {
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+/* 移动端底部胶囊：浅色下加深描边与底，避免浮在浅背景上"消失" */
+html.light .k-mobile-capsule {
+  border-color: rgba(16, 16, 24, 0.12) !important;
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 18px 44px -18px rgba(16, 16, 32, 0.34) !important;
+}
+
+/* 浅色下彩色文字（原本是深色底上的亮色，如 text-violet-300）在浅底上偏淡，
+   整体压深一档，保持可读。 */
+html.light {
+  --color-violet-100: #4c1d95;
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #0e7490;
+  --color-rose-100: #881337;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-sky-300: #0369a1;
+  --color-fuchsia-300: #a21caf;
+}
+
+/* 浅色下输入框占位符再深一点，避免发虚看不清 */
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #8e8e98 !important;
+}
+/* 浅色下滚动条与卡片内的细分隔线稍微加强 */
+html.light .k-card hr,
+html.light hr {
+  border-color: rgba(16, 16, 24, 0.08);
+}
+
+/* ==================== 搜索框（参考 Raycast / Linear） ====================
+ * 一整块圆角输入条：前置放大镜 + 无边框输入 + 右侧实心图标按钮，
+ * 聚焦时只加一圈柔和的 focus ring，不用彩色渐变。 */
+.k-searchbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.035);
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.k-searchbar:focus-within {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+}
+.k-searchbar-icon {
+  flex-shrink: 0;
+  color: #71717a;
+  transition: color 0.16s ease;
+}
+.k-searchbar:focus-within .k-searchbar-icon {
+  color: #d4d4d8;
+}
+.k-searchbar-input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  padding: 0.5rem 0;
+  font-size: 0.875rem;
+  color: #f4f4f5;
+  outline: none;
+}
+.k-searchbar-input::placeholder {
+  color: #71717a;
+}
+.k-searchbar-btn {
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  width: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 0.625rem;
+  background: #f4f4f5;
+  color: #18181b;
+  transition:
+    background-color 0.16s ease,
+    transform 0.16s ease;
+}
+.k-searchbar-btn:hover {
+  background: #ffffff;
+}
+.k-searchbar-btn:active {
+  transform: scale(0.96);
+}
+
+html.light .k-searchbar {
+  border-color: rgba(16, 16, 24, 0.1);
+  background: #ffffff;
+}
+html.light .k-searchbar:focus-within {
+  border-color: rgba(16, 16, 24, 0.22);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(16, 16, 24, 0.06);
+}
+html.light .k-searchbar-input {
+  color: #18181b;
+}
+html.light .k-searchbar-input::placeholder {
+  color: #a1a1aa;
+}
+html.light .k-searchbar-btn {
+  background: #18181b;
+  color: #fafafa;
+}
+html.light .k-searchbar-btn:hover {
+  background: #27272a;
+}
+
+/* 浅色下的应用底：去掉彩色渐变，只留极淡网格 */
+html.light .k-app-backdrop {
+  background: #f4f5f7;
+}
+html.light .k-app-backdrop .bg-\[radial-gradient\(circle_at_1px_1px\2c rgba\(255\2c 255\2c 255\2c 0\.035\)_1px\2c transparent_0\)\] {
+  background-image: radial-gradient(circle at 1px 1px, rgba(16, 16, 24, 0.05) 1px, transparent 0) !important;
+}
+
+/* 浅色卡片：白底 + 细描边，无阴影 */
+html.light .k-card,
+html.light .k-tile {
+  border-color: rgba(16, 16, 24, 0.07);
+  background: #ffffff;
+}
+html.light .k-tile:hover {
+  border-color: rgba(16, 16, 24, 0.14);
+  background: #fdfdfe;
+}
+
+/* 搜索框尺寸变体 */
+.k-searchbar-lg {
+  padding: 0.625rem 0.625rem 0.625rem 1.125rem;
+  border-radius: 0.875rem;
+}
+.k-searchbar-lg .k-searchbar-input {
+  font-size: 0.9375rem;
+  padding: 0.625rem 0;
+}
+.k-searchbar-btn-wide {
+  width: auto;
+  min-width: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  height: 2.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* 开关开启态：中性实色（不用彩色渐变） */
+.k-toggle-on {
+  background: #e4e4e7;
+}
+html.light .k-toggle-on {
+  background: #18181b;
+}
+/* 开关滑块在两种主题下都保持白/深对比 */
+html.light .k-keep-white {
+  background-color: #ffffff !important;
+}
+
+/* 搜索按钮禁用态：保持形状清晰，不要变成一坨灰 */
+.k-searchbar-btn:disabled,
+.k-searchbar-btn:disabled:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.35);
+  cursor: not-allowed;
+  transform: none;
+}
+html.light .k-searchbar-btn:disabled,
+html.light .k-searchbar-btn:disabled:hover {
+  background: rgba(16, 16, 24, 0.06);
+  color: rgba(16, 16, 24, 0.3);
+}
+
+/* 浅色下主按钮反转：深底白字（Vercel/Linear 的浅色主按钮规范） */
+html.light .k-btn-primary {
+  background: #18181b;
+  color: #fafafa;
+}
+html.light .k-btn-primary:hover {
+  background: #27272a;
+}
+html.light .k-btn-primary:active {
+  background: #3f3f46;
+}
+html.light .k-btn-ghost {
+  border-color: rgba(16, 16, 24, 0.12);
+  background: #ffffff;
+  color: #3f3f46;
+}
+html.light .k-btn-ghost:hover {
+  background: #f4f4f5;
+  border-color: rgba(16, 16, 24, 0.2);
+  color: #18181b;
+}
+
+/* 开关关闭态：深色下浅白、浅色下浅灰，都清晰可见 */
+.k-toggle-off {
+  background: rgba(255, 255, 255, 0.12);
+}
+html.light .k-toggle-off {
+  background: #d4d4d8;
 }

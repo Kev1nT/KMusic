@@ -110,12 +110,12 @@ async function download(track: Track, force = false) {
         <div v-else class="grid h-full w-full place-items-center text-zinc-600"><Music2 :size="20" /></div>
         <button
           v-if="track.previewUrl"
-          class="absolute inset-0 grid place-items-center bg-black/45 opacity-0 transition group-hover:opacity-100"
+          class="absolute inset-0 grid place-items-center k-image-scrim opacity-0 transition group-hover:opacity-100"
           :class="playing === track.id ? 'opacity-100' : ''"
           :title="playing === track.id ? '暂停试听' : '试听 30s'"
           @click="togglePreview(track)"
         >
-          <span class="grid h-8 w-8 place-items-center rounded-full bg-white/90 text-black shadow">
+          <span class="grid h-8 w-8 place-items-center k-keep-white rounded-full bg-white/90 text-black shadow">
             <Pause v-if="playing === track.id" :size="15" />
             <Play v-else :size="15" class="translate-x-[1px]" />
           </span>
