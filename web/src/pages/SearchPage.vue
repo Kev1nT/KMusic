@@ -15,6 +15,7 @@ import {
 } from 'lucide-vue-next'
 import { api, type AlbumSummary, type ArtistSummary, type Track } from '@/lib/api'
 import { formatBytes } from '@/lib/format'
+import { AGGREGATE_PROVIDERS, PROVIDERS, PROVIDER_MAP, type ProviderId } from '@/lib/providers'
 import { useAppStore } from '@/stores/app'
 import { useToast } from '@/stores/toast'
 import TrackList from '@/components/TrackList.vue'
@@ -26,8 +27,8 @@ const route = useRoute()
 
 type Tab = 'song' | 'album' | 'artist'
 const tab = ref<Tab>('song')
-const provider = ref<'all' | 'qq' | 'netease' | 'qishui' | 'apple'>('all')
-const platformFilter = ref<'all' | 'qq' | 'netease' | 'qishui' | 'apple'>('all')
+const provider = ref<'all' | ProviderId>('all')
+const platformFilter = ref<'all' | ProviderId>('all')
 const tabs: { key: Tab; label: string; icon: any }[] = [
   { key: 'song', label: '单曲', icon: Music2 },
   { key: 'album', label: '专辑', icon: Disc3 },
@@ -42,6 +43,16 @@ const artists = ref<ArtistSummary[]>([])
 const loading = ref(false)
 const searched = ref(false)
 const recents = ref<string[]>(JSON.parse(localStorage.getItem('sq_recent') || '[]'))
+
+/** 平台切换标签：全部 + 所有已接入平台 */
+const providerTabs = computed(() => [
+  { id: 'all' as const, label: '全部' },
+  ...PROVIDERS.map((p) => ({ id: p.id, label: p.short })),
+])
+const providerFilterTabs = computed(() => [
+  { id: 'all' as const, label: '全部平台' },
+  ...PROVIDERS.map((p) => ({ id: p.id, label: p.short })),
+])
 
 const hasAccount = computed(() => app.accounts.length > 0)
 const hideBlocked = computed(() => app.settings?.hideBlocked ?? false)
@@ -65,8 +76,7 @@ async function runSearch(word?: string, nextPage = 1) {
   searched.value = true
   try {
     if (provider.value === 'all') {
-      const sources = ['qq', 'netease', 'qishui']
-      if (app.accounts.some((a) => a.provider === 'apple')) sources.push('apple')
+      const sources = AGGREGATE_PROVIDERS.filter((id) => id !== 'apple' || app.accounts.some((a) => a.provider === 'apple'))
       const data = await api<any>(`/search/all?q=${encodeURIComponent(q)}&sources=${sources.join(',')}`)
       tracks.value = data.tracks || []
       albums.value = []
@@ -88,14 +98,14 @@ async function runSearch(word?: string, nextPage = 1) {
   }
 }
 
-function switchProvider(next: 'all' | 'qq' | 'netease' | 'qishui' | 'apple') {
+function switchProvider(next: 'all' | ProviderId) {
   if (provider.value === next) return
   provider.value = next
   platformFilter.value = 'all'
   tracks.value = []
   albums.value = []
   artists.value = []
-  if (next === 'all' || next === 'qishui' || next === 'apple') tab.value = 'song'
+  if (next === 'all' || !PROVIDER_MAP[next]?.hasAlbumArtist) tab.value = 'song'
   if (keyword.value) runSearch()
 }
 
@@ -107,7 +117,8 @@ function openArtist(id: string) {
 }
 
 function isTabDisabled(key: Tab): boolean {
-  if (provider.value === 'all' || provider.value === 'qishui') return key !== 'song'
+  if (provider.value === 'all') return key !== 'song'
+  if (!PROVIDER_MAP[provider.value]?.hasAlbumArtist) return key !== 'song'
   return false
 }
 
@@ -186,7 +197,7 @@ onMounted(() => {
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <div class="flex rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
           <button
-            v-for="p in ([{ id: 'all', label: '全部' }, { id: 'qq', label: 'QQ音乐' }, { id: 'netease', label: '网易云' }, { id: 'qishui', label: '汽水' }, { id: 'apple', label: 'Apple Music' }] as const)"
+            v-for="p in providerTabs"
             :key="p.id"
             class="rounded-lg px-2.5 py-1.5 text-xs transition"
             :class="provider === p.id ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500 hover:text-zinc-300'"
@@ -210,7 +221,7 @@ onMounted(() => {
         </div>
         <div v-if="provider === 'all'" class="flex rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
           <button
-            v-for="p in ([{ id: 'all', label: '全部平台' }, { id: 'qq', label: 'QQ' }, { id: 'netease', label: '网易云' }, { id: 'qishui', label: '汽水' }, { id: 'apple', label: 'Apple Music' }] as const)"
+            v-for="p in providerFilterTabs"
             :key="p.id"
             class="rounded-lg px-2.5 py-1.5 text-xs transition"
             :class="platformFilter === p.id ? 'bg-white/[0.09] text-white' : 'text-zinc-500 hover:text-zinc-300'"

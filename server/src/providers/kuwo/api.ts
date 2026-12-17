@@ -1,0 +1,331 @@
+import { fetchJson, HttpError, sleep, UA } from '../../util/http.js'
+import { resizeCover } from '../../util/covers.js'
+import type { AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, Quality, Track } from '../../types.js'
+
+/**
+ * 酷我音乐 provider。
+ *
+ * 用的是酷我自家对外的 web / h5 接口（非官方，随时可能变）：
+ * - 搜索/歌手/专辑：search.kuwo.cn 的 r.s 接口，返回单引号包裹的类 JSON 文本，需要先归一化
+ * - 取播放直链：antiserver.kuwo.cn/anti.s，匿名可用，直接返回 CDN 直链
+ * - 歌词：m.kuwo.cn/newh5/singles/songinfoandlrc，必须带 Referer 否则 301
+ *
+ * 注意：酷我返回的字段是「全大写 + 下划线」风格，且字符串里带 &nbsp; 实体，统一在 mapSong 里清洗。
+ */
+
+const SEARCH_BASE = 'http://search.kuwo.cn/r.s'
+const H5_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36',
+  Referer: 'http://m.kuwo.cn/',
+  Accept: 'application/json, text/plain, */*',
+}
+
+/** 酷我返回的是单引号 + 部分未加引号键的伪 JSON，先做最小归一化再解析 */
+function parseLoose(text: string): any {
+  const trimmed = text.trim()
+  if (!trimmed) throw new HttpError('酷我返回空内容', 502)
+  // 先按标准 JSON 试一次
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    /* 落到宽松解析 */
+  }
+  // 单引号转双引号；但要避免把内容里的单引号也换掉，这里按「冒号后紧跟单引号」的形态替换
+  const normalized = trimmed
+    .replace(/([{,]\s*)'([^']*)'(\s*:)/g, '$1"$2"$3')
+    .replace(/:\s*'((?:[^'\\]|\\.)*)'/g, (_m, v) => `:${JSON.stringify(v)}`)
+  return JSON.parse(normalized)
+}
+
+function decodeEntities(s: string): string {
+  return String(s || '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** 酷我封面路径有两种：完整 URL 或 `240/xxx.jpg` 这种相对路径 */
+function coverUrl(raw: string, size = 500): string {
+  const v = String(raw || '').trim()
+  if (!v) return ''
+  if (/^https?:\/\//i.test(v)) return resizeCover(v, size)
+  // web_albumpic_short 形如 120/s4s56/58/291211030.jpg
+  const path = v.replace(/^\d+\//, '')
+  return resizeCover(`https://img2.kuwo.cn/star/albumcover/${path}`, size)
+}
+
+function artistPic(raw: string, size = 300): string {
+  const v = String(raw || '').trim()
+  if (!v) return ''
+  if (/^https?:\/\//i.test(v)) return resizeCover(v, size)
+  const path = v.replace(/^\d+\//, '')
+  return resizeCover(`https://img2.kuwo.cn/star/artist/${path}`, size)
+}
+
+/** 从 MINFO / N_MINFO 里解析可用音质，形如 level:p,bitrate:320,format:mp3 */
+function parseQualities(minfo: string): Quality[] {
+  const s = String(minfo || '')
+  const out = new Set<Quality>()
+  const bitrates: number[] = []
+  for (const seg of s.split(';')) {
+    const m = /bitrate:(\d+)/i.exec(seg)
+    if (m) bitrates.push(Number(m[1]))
+    if (/format:flac|format:zp/i.test(seg)) out.add('flac')
+  }
+  if (bitrates.some((b) => b >= 320)) out.add('320')
+  out.add('128')
+  // 酷我对外接口拿不到 Hi-Res，避免虚假宣传
+  return (['flac', '320', '128'] as Quality[]).filter((q) => out.has(q))
+}
+
+function mapSong(item: any): Track {
+  const rid = String(item?.DC_TARGETID || item?.MUSICRID || '').replace(/^MUSIC_/i, '')
+  const title = decodeEntities(item?.SONGNAME || item?.NAME || '')
+  const artistRaw = decodeEntities(item?.ARTIST || '')
+  const artists = artistRaw
+    .split(/\s*&\s*|\s*\/\s*|\s*、\s*/)
+    .map((a) => a.trim())
+    .filter(Boolean)
+  return {
+    provider: 'kuwo',
+    id: rid,
+    title,
+    artists: artists.length ? artists : ['未知歌手'],
+    album: decodeEntities(item?.ALBUM || ''),
+    albumId: String(item?.ALBUMID || '') === '0' ? '' : String(item?.ALBUMID || ''),
+    durationMs: Number(item?.DURATION || 0) * 1000,
+    // 酷我搜索接口不返回专辑封面（web_albumpic_short 恒为空），只有艺人图；
+    // 用艺人图兜底，缺失时留空，由上层跨平台刮削补封面。
+    cover: coverUrl(item?.web_albumpic_short || item?.PICPATH || '') ||
+      artistPic(item?.web_artistpic_short || ''),
+    trackNo: Number(item?.TRACK || 0) || undefined,
+    year: String(item?.RELEASEDATE || '').slice(0, 4) || undefined,
+    qualities: parseQualities(item?.N_MINFO || item?.MINFO || ''),
+    vipOnly: String(item?.PAY || '0') !== '0',
+  }
+}
+
+async function getJson(url: string, headers: Record<string, string> = {}, attempts = 3): Promise<any> {
+  let lastError: unknown
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': UA, ...headers } })
+      if (!res.ok) throw new HttpError(`上游返回 ${res.status}`, 502)
+      const text = await res.text()
+      return parseLoose(text)
+    } catch (err) {
+      lastError = err
+      await sleep(200 * (i + 1))
+    }
+  }
+  throw lastError
+}
+
+export async function searchSongs(keyword: string, page = 1, pageSize = 30): Promise<Track[]> {
+  const url =
+    `${SEARCH_BASE}?all=${encodeURIComponent(keyword)}&ft=music&itemset=web_2013&client=kt` +
+    `&pn=${page - 1}&rn=${pageSize}&rformat=json&encoding=utf8&rver=2`
+  const data = await getJson(url)
+  const list = data?.abslist || []
+  return list.map(mapSong).filter((t: Track) => t.id)
+}
+
+export async function searchAlbums(keyword: string): Promise<AlbumSummary[]> {
+  const url =
+    `${SEARCH_BASE}?all=${encodeURIComponent(keyword)}&ft=album&itemset=web_2013&client=kt` +
+    `&pn=0&rn=30&rformat=json&encoding=utf8&rver=2`
+  const data = await getJson(url)
+  // 专辑搜索结果放在 albumlist，不是 abslist
+  const list = data?.albumlist || []
+  return list
+    .map((a: any) => ({
+      id: String(a.albumid || a.ALBUMID || a.DC_TARGETID || ''),
+      name: decodeEntities(a.album || a.ALBUM || a.name || ''),
+      artist: decodeEntities(a.artist || a.ARTIST || ''),
+      cover: coverUrl(a.albumpic || a.web_albumpic_short || a.artistpic || ''),
+      year: String(a.releasedate || a.RELEASEDATE || '').slice(0, 4) || undefined,
+      trackCount: Number(a.songcnt || a.SONGCNT || 0) || undefined,
+    }))
+    .filter((a: AlbumSummary) => a.id && a.name)
+}
+
+export async function searchArtists(keyword: string): Promise<ArtistSummary[]> {
+  const url =
+    `${SEARCH_BASE}?artist=${encodeURIComponent(keyword)}&ft=artist&itemset=web_2013&client=kt` +
+    `&pn=0&rn=30&rformat=json&encoding=utf8&rver=2`
+  const data = await getJson(url)
+  const list = data?.abslist || []
+  return list
+    .map((a: any) => ({
+      id: String(a.ARTISTID || a.artistid || ''),
+      name: decodeEntities(a.ARTIST || a.artist || ''),
+      avatar: artistPic(a.web_artistpic_short || a.PICPATH || ''),
+      songCount: Number(a.HIT || a.SONGNUM || 0) || undefined,
+      albumCount: Number(a.ALBUMNUM || 0) || undefined,
+    }))
+    .filter((a: ArtistSummary) => a.id && a.name)
+}
+
+/** 按歌手 id 拉歌曲列表（酷我 r.s 的 ft=music + artist 参数） */
+async function artistSongs(artistId: string, limit = 50): Promise<Track[]> {
+  const url =
+    `${SEARCH_BASE}?artistid=${encodeURIComponent(artistId)}&ft=music&itemset=web_2013&client=kt` +
+    `&pn=0&rn=${limit}&rformat=json&encoding=utf8&rver=2&sortby=1`
+  const data = await getJson(url).catch(() => null)
+  const list = data?.abslist || []
+  return list.map(mapSong).filter((t: Track) => t.id)
+}
+
+export async function getAlbumDetail(id: string): Promise<AlbumDetail> {
+  const url =
+    `${SEARCH_BASE}?albumid=${encodeURIComponent(id)}&ft=music&itemset=web_2013&client=kt` +
+    `&pn=0&rn=200&rformat=json&encoding=utf8&rver=2`
+  const data = await getJson(url)
+  const list = (data?.abslist || []).map(mapSong).filter((t: Track) => t.id)
+  if (!list.length) throw new HttpError('专辑不存在或暂无曲目', 404)
+  const first = list[0]
+  return {
+    id,
+    name: first.album || '未知专辑',
+    artist: first.artists[0] || '',
+    cover: first.cover,
+    trackCount: list.length,
+    tracks: list,
+  }
+}
+
+export async function getArtistDetail(id: string): Promise<ArtistDetail> {
+  const songs = await artistSongs(id)
+  const info = songs[0]
+  // 歌手名从搜索结果里取更可靠；头像走 r.s 的 ft=artist 精确匹配
+  let name = info?.artists[0] || ''
+  let avatar = ''
+  try {
+    const hit = await getJson(
+      `${SEARCH_BASE}?artist=${encodeURIComponent(name || id)}&ft=artist&pn=0&rn=1&rformat=json&encoding=utf8&rver=2`,
+    )
+    const a = hit?.abslist?.[0]
+    if (a) {
+      name = decodeEntities(a.ARTIST || a.artist || name)
+      avatar = artistPic(a.web_artistpic_short || a.PICPATH || '')
+    }
+  } catch {
+    /* 头像拿不到不影响主流程 */
+  }
+  return { id, name: name || '未知歌手', avatar, songs, albums: [] }
+}
+
+const TONE: Record<Quality, string[]> = {
+  hires: ['flac', 'mp3'],
+  flac: ['flac', 'mp3'],
+  '320': ['mp3'],
+  '128': ['mp3'],
+}
+const FORMAT_BY_TONE: Record<string, string> = { flac: 'flac', mp3: 'mp3' }
+
+/**
+ * 取播放直链。antiserver 匿名可用：
+ *   http://antiserver.kuwo.cn/anti.s?type=convert_url&format=flac|mp3&response=url&rid=MUSIC_<id>
+ * 返回纯文本直链（非 JSON）。拿不到时返回 null，由上层按音质降级。
+ */
+export async function getUrl(id: string, quality: Quality) {
+  const rid = `MUSIC_${String(id).replace(/^MUSIC_/i, '')}`
+  for (const fmt of TONE[quality] || ['mp3']) {
+    const url = `http://antiserver.kuwo.cn/anti.s?type=convert_url&format=${fmt}&response=url&rid=${rid}`
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'http://m.kuwo.cn/' } })
+      if (!res.ok) continue
+      const text = (await res.text()).trim()
+      if (!/^https?:\/\//i.test(text)) continue
+      const ext = FORMAT_BY_TONE[fmt] || 'mp3'
+      const actual: Quality = ext === 'flac' ? 'flac' : quality === 'hires' ? '320' : quality
+      return { url: text, ext, quality: actual }
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
+/**
+ * 歌词。酷我自家的 m.kuwo 接口不稳定（会随机返回 301「音乐查询失败」），
+ * 所以先试原接口，失败再走 LRCLIB 公共歌词库兜底（按「歌名 + 艺人」匹配）。
+ */
+export async function getLyric(id: string, title?: string, artist?: string): Promise<string | null> {
+  const musicId = String(id).replace(/^MUSIC_/i, '')
+  const url = `http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=${encodeURIComponent(musicId)}`
+  const headers = {
+    ...H5_HEADERS,
+    Referer: `http://m.kuwo.cn/newh5app/play_detail/${musicId}`,
+  }
+  try {
+    const res = await fetch(url, { headers })
+    if (res.ok) {
+      const data = parseLoose(await res.text())
+      const lines = data?.data?.lrclist
+      if (Array.isArray(lines) && lines.length) {
+        const body = lines
+          .map((l: any) => {
+            const sec = Number(l.time || 0)
+            if (!Number.isFinite(sec)) return ''
+            const mm = Math.floor(sec / 60)
+            const ss = (sec % 60).toFixed(2).padStart(5, '0')
+            return `[${String(mm).padStart(2, '0')}:${ss}]${l.lineLyric || ''}`
+          })
+          .filter(Boolean)
+          .join('\n')
+        if (body) return body
+      }
+    }
+  } catch {
+    /* 落到 LRCLIB */
+  }
+  return lyricFromLrclib(title, artist)
+}
+
+/** LRCLIB 公共歌词库兜底（酷我自家歌词接口时常 301） */
+async function lyricFromLrclib(title?: string, artist?: string): Promise<string | null> {
+  const t = String(title || '').trim()
+  if (!t) return null
+  const q = `${t} ${String(artist || '').trim()}`.trim()
+  try {
+    const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+    })
+    if (!res.ok) return null
+    const list = (await res.json()) as any[]
+    if (!Array.isArray(list) || !list.length) return null
+    // 优先带同步歌词（syncedLyrics）的条目
+    const synced = list.find((x) => typeof x?.syncedLyrics === 'string' && x.syncedLyrics.trim())
+    if (synced) return String(synced.syncedLyrics).trim()
+    const plain = list.find((x) => typeof x?.plainLyrics === 'string' && x.plainLyrics.trim())
+    return plain ? String(plain.plainLyrics).trim() : null
+  } catch {
+    return null
+  }
+}
+
+export async function getPlaylist(id: string) {
+  const url =
+    `${SEARCH_BASE}?playlistid=${encodeURIComponent(id)}&ft=music&itemset=web_2013&client=kt` +
+    `&pn=0&rn=200&rformat=json&encoding=utf8&rver=2`
+  const data = await getJson(url)
+  const list = (data?.abslist || []).map(mapSong).filter((t: Track) => t.id)
+  return { name: decodeEntities(data?.NAME || data?.name || '酷我歌单'), tracks: list }
+}
+
+export async function getUserPlaylists() {
+  // 酷我的「我的歌单」需要登录 cookie，当前实现不做，返回空
+  return [] as { id: string; name: string; cover: string; count: number }[]
+}
+
+export async function getProfile(cookie: string) {
+  // 未接入登录时只给出占位信息，账号页会显示「酷我账号」
+  const uid = /(?:^|;\s*)kw_token=([^;]+)/.exec(cookie || '')?.[1] || ''
+  return { nickname: '酷我账号', avatar: '', vip: 0, uid }
+}

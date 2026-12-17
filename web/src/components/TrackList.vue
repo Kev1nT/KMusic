@@ -7,6 +7,17 @@ import { formatDuration } from '@/lib/format'
 import { useTasksStore } from '@/stores/tasks'
 import { usePlayerStore } from '@/stores/player'
 import { useToast } from '@/stores/toast'
+import { providerColor, providerShort } from '@/lib/providers'
+
+
+/** 平台徽标背景：品牌色 15% 透明度 */
+function providerBg(provider: string): string {
+  const hex = providerColor(provider).replace('#', '')
+  const r = parseInt(hex.slice(0, 2), 16)
+  const g = parseInt(hex.slice(2, 4), 16)
+  const b = parseInt(hex.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, 0.12)`
+}
 
 const props = withDefaults(defineProps<{ tracks: Track[]; showAlbum?: boolean }>(), { showAlbum: true })
 
@@ -116,9 +127,9 @@ async function download(track: Track, force = false) {
           <h3 class="truncate text-sm font-medium text-zinc-100">{{ track.title }}</h3>
           <span
             class="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
-            :class="track.provider === 'netease' ? 'bg-rose-400/10 text-rose-300' : track.provider === 'qq' ? 'bg-emerald-400/10 text-emerald-300' : track.provider === 'apple' ? 'bg-red-400/10 text-red-300' : 'bg-sky-400/10 text-sky-300'"
+            :style="{ backgroundColor: providerBg(track.provider), color: providerColor(track.provider) }"
           >
-            {{ track.provider === 'netease' ? '网易云' : track.provider === 'qq' ? 'QQ' : track.provider === 'apple' ? 'Apple' : '汽水' }}
+            {{ providerShort(track.provider) }}
           </span>
           <span v-if="track.qualities.includes('hires')" class="shrink-0 rounded-md bg-sky-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">Hi-Res</span>
           <span v-if="track.qualities.includes('flac')" class="shrink-0 rounded-md bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">FLAC</span>

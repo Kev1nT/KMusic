@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import PageHeader from '@/components/PageHeader.vue'
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   UserPlus,
   ShieldCheck,
@@ -24,6 +24,7 @@ import { useToast } from '@/stores/toast'
 import { useDialogStore } from '@/stores/dialog'
 import { timeAgo } from '@/lib/format'
 import { accountAvatar, handleAvatarError } from '@/lib/accountAvatar'
+import { PROVIDERS, PROVIDER_MAP, providerShort, type ProviderId } from '@/lib/providers'
 
 const app = useAppStore()
 const toast = useToast()
@@ -31,7 +32,18 @@ const dialog = useDialogStore()
 
 const open = ref(false)
 const mode = ref<'qr' | 'cookie'>('qr')
-const provider = ref<'qq' | 'netease' | 'qishui' | 'apple'>('qq')
+const provider = ref<ProviderId>('qq')
+
+/** 可以添加账号的平台（login !== 'none' 的才需要账号） */
+const loginProviders = PROVIDERS.filter((p) => p.login !== 'none')
+const currentMeta = computed(() => PROVIDER_MAP[provider.value])
+
+function selectProvider(id: ProviderId) {
+  provider.value = id
+  qr.value = null
+  stopPoll()
+  mode.value = PROVIDER_MAP[id]?.login === 'qr' ? 'qr' : 'cookie'
+}
 const qqLoginType = ref<'qq' | 'wx'>('qq')
 const cookie = ref('')
 const submitting = ref(false)
@@ -163,7 +175,7 @@ async function makeDefault(id: number) {
 }
 
 async function openRelogin(account: any) {
-  provider.value = account.provider as 'qq' | 'netease' | 'qishui' | 'apple'
+  provider.value = account.provider as ProviderId
   mode.value = 'qr'
   qqLoginType.value = 'qq'
   qr.value = null
@@ -238,14 +250,14 @@ async function remove(id: number) {
               <button class="rounded p-1 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200" title="重命名" @click="rename(account)">
                 <Pencil :size="11" />
               </button>
-              <span class="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-400">{{ account.provider === 'netease' ? '网易云' : account.provider === 'qishui' ? '汽水' : account.provider === 'apple' ? 'Apple Music' : 'QQ' }}</span>
+              <span class="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-400">{{ providerShort(account.provider) }}</span>
               <span v-if="account.vip" class="inline-flex items-center gap-1 rounded-md bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
                 <Crown :size="10" /> VIP
               </span>
               <span v-if="account.isDefault" class="rounded-md bg-violet-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-200">统一下载</span>
               <span v-if="account.status !== 'ok'" class="rounded-md bg-rose-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">登录态失效</span>
             </div>
-            <p class="mt-1 text-xs text-zinc-500">{{ account.alias ? account.nickname + ' · ' : '' }}{{ account.provider === 'netease' ? '网易云' : account.provider === 'qishui' ? '汽水' : account.provider === 'apple' ? 'Apple Music' : 'QQ' }} {{ account.uid }}</p>
+            <p class="mt-1 text-xs text-zinc-500">{{ account.alias ? account.nickname + ' · ' : '' }}{{ providerShort(account.provider) }} {{ account.uid }}</p>
             <button class="mt-1 flex max-w-full items-center gap-1 text-[10px] text-zinc-600 transition hover:text-zinc-300" @click="setDirectory(account)">
               <Folder :size="10" class="shrink-0" />
               <span class="truncate">{{ account.libraryPath || '默认下载目录' }}</span>
@@ -279,17 +291,14 @@ async function remove(id: number) {
             <div class="space-y-2.5 border-b border-white/[0.06] px-5 py-3.5">
               <div class="flex items-center justify-between">
                 <div class="flex gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
-                  <button class="rounded-lg px-3 py-1.5 text-xs transition" :class="provider === 'qq' ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500'" @click="provider = 'qq'; qr = null; stopPoll()">
-                    QQ 音乐
-                  </button>
-                  <button class="rounded-lg px-3 py-1.5 text-xs transition" :class="provider === 'netease' ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500'" @click="provider = 'netease'; mode = 'qr'; qr = null; stopPoll()">
-                    网易云音乐
-                  </button>
-                  <button class="rounded-lg px-3 py-1.5 text-xs transition" :class="provider === 'qishui' ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500'" @click="provider = 'qishui'; mode = 'qr'; qr = null; stopPoll()">
-                    汽水音乐
-                  </button>
-                  <button class="rounded-lg px-3 py-1.5 text-xs transition" :class="provider === 'apple' ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500'" @click="provider = 'apple'; mode = 'cookie'; qr = null; stopPoll()">
-                    Apple Music
+                  <button
+                    v-for="p in loginProviders"
+                    :key="p.id"
+                    class="rounded-lg px-3 py-1.5 text-xs transition"
+                    :class="provider === p.id ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500 hover:text-zinc-300'"
+                    @click="selectProvider(p.id)"
+                  >
+                    {{ p.full }}
                   </button>
                 </div>
                 <button class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200" @click="open = false">
@@ -297,10 +306,10 @@ async function remove(id: number) {
                 </button>
               </div>
               <div class="flex gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
-                <button v-if="provider !== 'apple'" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition" :class="mode === 'qr' ? 'bg-white/[0.09] text-white' : 'text-zinc-500'" @click="mode = 'qr'">
+                <button v-if="currentMeta?.login === 'qr'" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition" :class="mode === 'qr' ? 'bg-white/[0.09] text-white' : 'text-zinc-500'" @click="mode = 'qr'">
                   <QrCode :size="13" /> 扫码登录
                 </button>
-                <button v-if="provider !== 'qishui'" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition" :class="mode === 'cookie' ? 'bg-white/[0.09] text-white' : 'text-zinc-500'" @click="mode = 'cookie'">
+                <button v-if="currentMeta?.login !== 'qr'" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition" :class="mode === 'cookie' ? 'bg-white/[0.09] text-white' : 'text-zinc-500'" @click="mode = 'cookie'">
                   <Cookie :size="13" /> {{ provider === 'apple' ? '启用 Apple' : 'Cookie 导入' }}
                 </button>
               </div>

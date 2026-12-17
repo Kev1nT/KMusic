@@ -22,6 +22,8 @@ export interface Track {
   trackNo?: number
   year?: string
   mediaMid?: string
+  /** 咪咕等平台搜索时直接给出的歌词地址（避免再按 id 反查） */
+  lyricUrl?: string
   qualities: Quality[]
   hires?: boolean
   vipOnly?: boolean

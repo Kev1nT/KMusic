@@ -15,6 +15,9 @@ import {
 import * as ne from './netease/api.js'
 import * as qs from './qishui/api.js'
 import * as ap from './apple/api.js'
+import * as kw from './kuwo/api.js'
+import * as mg from './migu/api.js'
+import * as kg from './kugou/api.js'
 import type { AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, Quality, Track } from '../types.js'
 
 export interface ProviderAccount {
@@ -158,11 +161,101 @@ export const appleProvider: Provider = {
   },
 }
 
+export const kuwoProvider: Provider = {
+  id: 'kuwo',
+  name: '酷我音乐',
+  color: '#ffcd00',
+  search: (keyword, page) => kw.searchSongs(keyword, page),
+  searchAlbums: (keyword) => kw.searchAlbums(keyword),
+  searchArtists: (keyword) => kw.searchArtists(keyword),
+  album: (id) => kw.getAlbumDetail(id),
+  artist: (id) => kw.getArtistDetail(id),
+  async getUrl(track, quality) {
+    const res = await kw.getUrl(track.id, quality)
+    return res ? { url: res.url, ext: res.ext, quality: res.quality } : null
+  },
+  lyric: (track) => kw.getLyric(track.id, track.title, track.artists[0]),
+  async playlist(id) {
+    const pl = await kw.getPlaylist(id)
+    return { name: pl.name, tracks: pl.tracks }
+  },
+  async userPlaylists() {
+    return kw.getUserPlaylists()
+  },
+  async profile(account) {
+    const p = await kw.getProfile(account.cookie)
+    return { nickname: p.nickname, avatar: p.avatar, vip: p.vip }
+  },
+}
+
+export const miguProvider: Provider = {
+  id: 'migu',
+  name: '咪咕音乐',
+  color: '#ff6600',
+  search: (keyword, page) => mg.searchSongs(keyword, page),
+  searchAlbums: (keyword) => mg.searchAlbums(keyword),
+  searchArtists: (keyword) => mg.searchArtists(keyword),
+  album: (id) => mg.getAlbumDetail(id),
+  artist: (id) => mg.getArtistDetail(id),
+  async getUrl(track, quality) {
+    const res = await mg.getUrl(track.id, quality, track.mediaMid)
+    return res ? { url: res.url, ext: res.ext, quality: res.quality } : null
+  },
+  lyric: (track) => mg.getLyric(track.id, track.lyricUrl),
+  async playlist(id) {
+    const pl = await mg.getPlaylist(id)
+    return { name: pl.name, tracks: pl.tracks }
+  },
+  async userPlaylists() {
+    return mg.getUserPlaylists()
+  },
+  async profile(account) {
+    const p = await mg.getProfile(account.cookie)
+    return { nickname: p.nickname, avatar: p.avatar, vip: p.vip }
+  },
+}
+
+export const kugouProvider: Provider = {
+  id: 'kugou',
+  name: '酷狗音乐',
+  color: '#2fa8e6',
+  search: (keyword, page) => kg.searchSongs(keyword, page),
+  searchAlbums: (keyword) => kg.searchAlbums(keyword),
+  searchArtists: (keyword) => kg.searchArtists(keyword),
+  album: (id) => kg.getAlbumDetail(id),
+  artist: (id) => kg.getArtistDetail(id),
+  async getUrl(track, quality, account) {
+    const res = await kg.getUrl(track.id, quality, account?.cookie)
+    return res ? { url: res.url, ext: res.ext, quality: res.quality } : null
+  },
+  async unavailableReason(_track, account) {
+    // 酷狗匿名取链已失效，明确告知需要登录，而不是笼统说「无版权」
+    return kg.hasLogin(account?.cookie)
+      ? '酷狗已登录但取链失败（可能是会员曲目或该曲目已下架）'
+      : '酷狗音乐需要登录后才能取播放地址（匿名直链已失效），请先在「账号」页导入酷狗 Cookie'
+  },
+  lyric: (track) => kg.getLyric(track.id, track.mediaMid),
+  async playlist(id) {
+    const pl = await kg.getPlaylist(id)
+    return { name: pl.name, tracks: pl.tracks }
+  },
+  async userPlaylists() {
+    return kg.getUserPlaylists()
+  },
+  async profile(account) {
+    const p = await kg.getProfile(account.cookie)
+    return { nickname: p.nickname, avatar: p.avatar, vip: p.vip }
+  },
+}
+
 export const providers: Record<string, Provider> = {
   qq: qqProvider,
   netease: neteaseProvider,
   qishui: qishuiProvider,
   apple: appleProvider,
+  kuwo: kuwoProvider,
+  migu: miguProvider,
+  kugou: kugouProvider,
 }
 
 export function getProvider(id: string): Provider {
