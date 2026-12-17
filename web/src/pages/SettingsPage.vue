@@ -145,7 +145,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="pb-16">
+  <div class="pb-40 lg:pb-16">
     <PageHeader label="Settings" title="设置中心" desc="按用途分区管理，改动在下个任务生效">
       <template #actions>
         <div class="flex items-center gap-2 text-[11px] text-zinc-500">
@@ -157,8 +157,8 @@ onMounted(async () => {
 
     <div class="grid gap-5 lg:grid-cols-[240px_1fr]">
       <!-- 分类导航 -->
-      <aside class="k-card h-max self-start p-2 lg:sticky lg:top-20">
-        <div class="flex gap-1.5 overflow-x-auto lg:flex-col lg:overflow-visible">
+      <aside class="k-card h-max min-w-0 self-start p-2 lg:sticky lg:top-20">
+        <div class="flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-col lg:overflow-visible">
           <button
             v-for="t in tabs"
             :key="t.id"
@@ -177,7 +177,7 @@ onMounted(async () => {
       </aside>
 
       <!-- 内容区 -->
-      <div class="space-y-4">
+      <div class="min-w-0 space-y-4">
         <!-- 下载与存储 -->
         <template v-if="active === 'storage'">
           <section class="k-card rise p-5">
