@@ -104,6 +104,7 @@ export interface Settings {
   blockWords: string[]
   hideBlocked: boolean
   fallback: boolean
+  appleFallback: boolean
   writeNfo: boolean
   writeLrc: boolean
   embedCover: boolean
@@ -118,6 +119,7 @@ export interface Settings {
   appleCodec: string
   appleDualDownload: boolean
   appleConvertFlac: boolean
+  appleFlacCompat: boolean
   appleLyricType: string
   appleLyricFormat: string
   appleEmbedLyric: boolean
