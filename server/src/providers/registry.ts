@@ -232,7 +232,7 @@ export const kugouProvider: Provider = {
     // 酷狗匿名取链已失效，明确告知需要登录，而不是笼统说「无版权」
     return kg.hasLogin(account?.cookie)
       ? '酷狗已登录但取链失败（可能是会员曲目或该曲目已下架）'
-      : '酷狗音乐需要登录后才能取播放地址（匿名直链已失效），请先在「账号」页导入酷狗 Cookie'
+      : '酷狗音乐需要登录后才能取播放地址（匿名直链已失效），请先在「账号」页扫码登录酷狗（或导入 Cookie）'
   },
   lyric: (track) => kg.getLyric(track.id, track.mediaMid),
   async playlist(id) {

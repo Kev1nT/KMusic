@@ -326,3 +326,7 @@ QQ 的 `musicid` 是 19 位数字，直接 `JSON.parse` 会丢精度：
 - 酷狗：先 `r_register_dev` 设备注册拿 dfid（AES+RSA+android 签名）→ `login-user.kugou.com/v2/qrcode`（web 签名）→ `get_userinfo_qrcode`（status 4 拿 token/userid）。
 - 三家账号页的登录方式由 `login: 'none'/'cookie'` 统一改为 `'qr'`，与 QQ/网易云一样只显示扫码 tab。
 - 三家的昵称/头像/uid 从扫码回包写入账号；`getProfile` 同步改为读 cookie / 调 queryUserInfo。
+
+### 0.4.1（2026-12-17）
+
+- 酷狗未登录下载提示改为「请先在账号页扫码登录酷狗（或导入 Cookie）」。
