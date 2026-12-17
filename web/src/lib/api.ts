@@ -138,6 +138,17 @@ export interface Settings {
   spotifyClientId: string
   spotifyClientSecret: string
   spotifyMarket: string
+  wecomEnabled: boolean
+  wecomCorpId: string
+  wecomAgentId: string
+  wecomToUser: string
+  wecomApiBase: string
+  wecomSiteUrl: string
+  wecomNotifyDone: boolean
+  wecomNotifyFailed: boolean
+  wecomNotifySubscription: boolean
+  /** 只读：后端是否已保存企业微信应用 Secret（密文不会回显） */
+  wecomSecretSet?: boolean
 }
 
 const TOKEN_KEY = 'sq_token'

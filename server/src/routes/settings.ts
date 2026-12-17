@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { DEFAULT_SETTINGS, getSettings, saveSettings } from '../settings.js'
+import { DEFAULT_SETTINGS, getPublicSettings, saveSettings, setWecomSecret } from '../settings.js'
 import { spotifyConfigured } from '../providers/spotify/api.js'
+import { capturePublicBaseUrl, sendWecomTest } from '../notify/wecom.js'
 
 const settingsSchema = z.object({
   libraryPath: z.string().min(1).optional(),
@@ -36,17 +37,61 @@ const settingsSchema = z.object({
   spotifyClientId: z.string().max(200).optional(),
   spotifyClientSecret: z.string().max(200).optional(),
   spotifyMarket: z.string().length(2).optional(),
+  wecomEnabled: z.boolean().optional(),
+  wecomCorpId: z.string().trim().max(64).optional(),
+  wecomAgentId: z
+    .union([z.string().max(20), z.number().int()])
+    .transform((v) => String(v).trim())
+    .refine((v) => /^\d*$/.test(v), 'AgentID 必须为数字')
+    .optional(),
+  wecomToUser: z.string().trim().max(500).optional(),
+  wecomApiBase: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => {
+      if (!v) return true
+      try {
+        const u = new URL(v)
+        return (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password && !u.search && !u.hash
+      } catch {
+        return false
+      }
+    }, 'API 地址需为不带账号、查询参数和片段的 http/https 地址')
+    .optional(),
+  wecomSiteUrl: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => {
+      if (!v) return true
+      try {
+        const u = new URL(v)
+        return (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password && !u.search && !u.hash
+      } catch {
+        return false
+      }
+    }, 'KMusic 对外地址需为不带账号、查询参数和片段的 http/https 地址')
+    .optional(),
+  wecomCorpSecret: z.string().max(512).optional(),
+  wecomNotifyDone: z.boolean().optional(),
+  wecomNotifyFailed: z.boolean().optional(),
+  wecomNotifySubscription: z.boolean().optional(),
 })
 
 export function registerSettingsRoutes(app: FastifyInstance) {
-  app.get('/api/settings', async () => ({ settings: getSettings(), defaults: DEFAULT_SETTINGS, spotifyConfigured: spotifyConfigured() }))
+  app.get('/api/settings', async (req) => {
+    capturePublicBaseUrl(req.headers as Record<string, unknown>)
+    return { settings: getPublicSettings(), defaults: DEFAULT_SETTINGS, spotifyConfigured: spotifyConfigured() }
+  })
 
   app.put('/api/settings', async (req, reply) => {
+    capturePublicBaseUrl(req.headers as Record<string, unknown>)
     const parsed = settingsSchema.safeParse(req.body)
     if (!parsed.success) {
       return reply.code(400).send({ error: parsed.error.issues[0]?.message || '参数错误' })
     }
-    const patch = parsed.data
+    const { wecomCorpSecret, ...patch } = parsed.data
     if (patch.libraryPath) {
       try {
         fs.mkdirSync(patch.libraryPath, { recursive: true })
@@ -57,6 +102,14 @@ export function registerSettingsRoutes(app: FastifyInstance) {
     if (patch.template && !patch.template.includes('{title}')) {
       return reply.code(400).send({ error: '命名模板必须包含 {title}' })
     }
-    return { settings: saveSettings(patch), spotifyConfigured: spotifyConfigured() }
+    saveSettings(patch)
+    if (wecomCorpSecret?.trim()) setWecomSecret(wecomCorpSecret)
+    return { settings: getPublicSettings(), spotifyConfigured: spotifyConfigured() }
+  })
+
+  app.post('/api/settings/wecom/test', async (req) => {
+    capturePublicBaseUrl(req.headers as Record<string, unknown>)
+    const sample = String((req.body as any)?.sample || '')
+    return sendWecomTest(sample)
   })
 }

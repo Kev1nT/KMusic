@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   ArrowDownToLine,
   Loader2,
@@ -23,6 +24,8 @@ import PageHeader from '@/components/PageHeader.vue'
 
 const store = useTasksStore()
 const toast = useToast()
+const route = useRoute()
+const highlightId = computed(() => Number(route.query.task) || 0)
 const filter = ref<'all' | 'active' | 'done' | 'failed'>('all')
 const providerFilter = ref('all')
 const qualityFilter = ref('all')
@@ -241,6 +244,16 @@ async function cancel(id: number) {
   }
 }
 
+watch(
+  () => store.tasks.length,
+  async () => {
+    if (!highlightId.value) return
+    await nextTick()
+    document.getElementById(`task-${highlightId.value}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  },
+  { immediate: true },
+)
+
 onMounted(() => store.startPolling())
 onUnmounted(() => store.stopPolling())
 </script>
@@ -424,9 +437,10 @@ onUnmounted(() => store.stopPolling())
     <div v-else class="space-y-2.5">
       <article
         v-for="task in list"
+        :id="`task-${task.id}`"
         :key="task.id"
         class="rise glass rounded-2xl p-3.5 transition hover:border-white/[0.12] sm:p-4"
-        :class="selecting && selected.has(task.id) ? 'border-violet-400/40 bg-violet-500/[0.06]' : ''"
+        :class="[highlightId === task.id ? 'ring-1 ring-violet-400/60' : '', selecting && selected.has(task.id) ? 'border-violet-400/40 bg-violet-500/[0.06]' : '']"
         @click="selecting ? toggleSelect(task.id) : undefined"
       >
         <div class="flex items-center gap-3.5">

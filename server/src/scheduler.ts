@@ -6,6 +6,7 @@ import { enqueueTask } from './download/pipeline.js'
 import { findBlocked } from './download/filter.js'
 import { findExistingFile } from './library.js'
 import { keepAliveAccounts } from './accountHealth.js'
+import { notifyEvent } from './notify/wecom.js'
 
 let timer: ReturnType<typeof setInterval> | null = null
 let scanning = false
@@ -60,6 +61,8 @@ export async function scanSubscription(id: number): Promise<{ queued: number; me
   const settings = getSettings()
   const provider = getProvider(sub.provider)
   const playlist = await provider.playlist(sub.target_id, { cookie, uin: account.uid })
+  const newTracks: string[] = []
+  let firstCover = ''
   const existing = new Set(
     (db.prepare('SELECT track_id FROM subscription_tracks WHERE subscription_id = ?').all(sub.id) as any[]).map(
       (r) => String(r.track_id),
@@ -111,6 +114,8 @@ export async function scanSubscription(id: number): Promise<{ queued: number; me
     })
     enqueueTask(task.id)
     markSeen.run(sub.id, track.id, track.title, task.id, 'queued', now())
+    newTracks.push(`${track.title}${track.artists.length ? ' - ' + track.artists.join(' / ') : ''}`)
+    if (!firstCover && track.cover) firstCover = track.cover
     queued += 1
   }
 
@@ -120,6 +125,20 @@ export async function scanSubscription(id: number): Promise<{ queued: number; me
   db.prepare(
     "UPDATE subscriptions SET last_scan_at = ?, next_scan_at = ?, last_status = 'ok', last_message = ?, updated_at = ? WHERE id = ?",
   ).run(ts, next, message, ts, sub.id)
+  if (queued > 0) {
+    notifyEvent({
+      type: 'subscription',
+      subscriptionId: sub.id,
+      name: sub.name,
+      provider: sub.provider,
+      queued,
+      skipped,
+      tracks: newTracks,
+      message,
+      scanAt: ts,
+      cover: firstCover || undefined,
+    })
+  }
   return { queued, message }
 }
 
@@ -151,6 +170,14 @@ async function tick() {
           "UPDATE subscriptions SET last_scan_at = ?, next_scan_at = ?, last_status = 'error', last_message = ?, updated_at = ? WHERE id = ?",
         ).run(ts, next, message, ts, sub.id)
         console.error(`[subscription ${sub.id}]`, message)
+        notifyEvent({
+          type: 'subscriptionFailed',
+          subscriptionId: sub.id,
+          name: sub.name,
+          provider: sub.provider,
+          error: message,
+          scanAt: ts,
+        })
       }
     }
   } finally {

@@ -9,9 +9,10 @@ import { getAccount, getDefaultAccount, getTask, listActiveTasks, updateTask } f
 import { decrypt } from '../crypto.js'
 import { getSettings } from '../settings.js'
 import { logEvent } from '../logger.js'
+import { notifyEvent } from '../notify/wecom.js'
 import { getProvider } from '../providers/registry.js'
 import type { Provider } from '../providers/registry.js'
-import { probe, tagAndFinalize, writeAlbumNfo, writeLrc } from './tagger.js'
+import { probe, tagAndFinalize, writeAlbumNfo, writeLrc, type ProbeResult } from './tagger.js'
 import { fetchBestCover } from './cover.js'
 import { scrapeMeta } from './scrape.js'
 import { renderTemplate, resolveInside } from './naming.js'
@@ -39,6 +40,77 @@ const REFERERS: Record<string, string> = {
 
 /** 主平台无可用音源时，按顺序去搜索兜底的其它平台（Apple Music 走专用回退，不在此列） */
 const CROSS_FALLBACK_ORDER = ['qq', 'kuwo', 'migu', 'kugou', 'qishui', 'netease']
+function elapsedMs(createdAt?: string): number | undefined {
+  const started = createdAt ? Date.parse(createdAt) : NaN
+  if (!Number.isFinite(started)) return undefined
+  const diff = Date.now() - started
+  return diff >= 1000 ? diff : undefined
+}
+
+/** 相对音乐库根目录的展示路径（不在根目录内则返回 undefined） */
+function relToRoot(root: string, full: string): string | undefined {
+  try {
+    const rel = path.relative(root, full)
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 从 probe 到的音频标签补齐缺失的年份/曲目号 */
+function yearFromProbe(info?: ProbeResult): string | undefined {
+  const m = /(\d{4})/.exec(info?.tags?.date || '')
+  return m ? m[1] : undefined
+}
+
+function trackNoFromProbe(info?: ProbeResult): number | undefined {
+  const m = /(\d+)/.exec(info?.tags?.track || '')
+  const n = m ? Number(m[1]) : NaN
+  return Number.isFinite(n) && n > 0 ? n : undefined
+}
+
+interface DoneNoticeMeta {
+  audio?: ProbeResult
+  ext?: string
+  via?: 'direct' | 'repair' | 'apple-fallback'
+  relPath?: string
+  year?: string
+  trackNo?: number
+  albumArtist?: string
+  hasLyric?: boolean
+  coverSize?: number
+}
+
+function doneNotice(task: TaskRow, filePath: string, sizeBytes: number, quality: string, cover: string | undefined, meta: DoneNoticeMeta = {}) {
+  const audio = meta.audio
+  const trackDurationMs = audio?.duration ? Math.round(audio.duration * 1000) : task.duration_ms || undefined
+  return {
+    type: 'done' as const,
+    taskId: task.id,
+    title: task.title,
+    artists: task.artists || undefined,
+    album: task.album || undefined,
+    albumArtist: meta.albumArtist,
+    year: meta.year || yearFromProbe(audio) || task.year || undefined,
+    trackNo: meta.trackNo ?? trackNoFromProbe(audio) ?? (task.track_no || undefined),
+    provider: task.provider,
+    quality,
+    ext: meta.ext,
+    sizeBytes,
+    elapsedMs: elapsedMs(task.created_at),
+    trackDurationMs,
+    bitRate: audio?.bitRate || undefined,
+    sampleRate: audio?.sampleRate || undefined,
+    bitsPerSample: audio?.bitsPerSample || undefined,
+    hasLyric: meta.hasLyric ?? audio?.tags?.hasLyric,
+    via: meta.via,
+    filePath,
+    relPath: meta.relPath,
+    coverSize: meta.coverSize,
+    completedAt: new Date().toISOString(),
+    cover,
+  }
+}
 
 export function enqueueTask(id: number) {
   if (queued.has(id)) return
@@ -75,11 +147,26 @@ async function pump() {
             failedTask ? `${failedTask.title}${failedTask.artists ? ' - ' + failedTask.artists : ''}` : `任务 #${id}`,
             `失败：${err instanceof Error ? err.message : String(err)}`,
           )
+          const message = err instanceof Error ? err.message : String(err)
           updateTask(id, {
             status: 'failed',
-            error: err instanceof Error ? err.message : String(err),
+            error: message,
             progress: 100,
           })
+          if (failedTask?.status !== 'canceled') {
+            notifyEvent({
+              type: 'failed',
+              taskId: id,
+              title: failedTask?.title || `任务 #${id}`,
+              artists: failedTask?.artists || undefined,
+              album: failedTask?.album || undefined,
+              year: failedTask?.year || undefined,
+              provider: failedTask?.provider,
+              error: message,
+              time: new Date().toISOString(),
+              cover: failedTask?.cover || undefined,
+            })
+          }
         })
         .finally(() => {
           running -= 1
@@ -362,6 +449,22 @@ async function processAppleTask(task: TaskRow): Promise<void> {
     total_bytes: bytes,
     error: okCount < codecs.length ? notes.join(' · ').slice(0, 500) : null,
   })
+  let appleAudio: ProbeResult | undefined
+  try {
+    appleAudio = await probe(all[0])
+  } catch {
+    /* probe 失败不影响通知 */
+  }
+  notifyEvent(
+    doneNotice(task, filePath, bytes, codecs.join(' / '), task.cover || undefined, {
+      audio: appleAudio,
+      ext: path.extname(all[0]).slice(1).toLowerCase() || undefined,
+      hasLyric: Boolean(appleAudio?.tags?.hasLyric),
+      relPath: relToRoot(settings.libraryPath, filePath),
+      albumArtist: task.artists && task.artists.includes('/') ? task.artists.split('/')[0].trim() : undefined,
+      coverSize: settings.coverSize,
+    }),
+  )
   await fs.promises.rm(root, { recursive: true, force: true }).catch(() => {})
 }
 
@@ -601,6 +704,9 @@ async function processTask(task: TaskRow) {
   let lastError: Error | null = null
   let sawUrl = false
   let sawAudio = false
+  let audioInfo: ProbeResult | undefined
+  let via: 'direct' | 'repair' | 'apple-fallback' = 'direct'
+
   // 音质从高到低逐个尝试：高音质没权限/不存在时自动降级，试听片段也继续降级
   for (const q of qualities) {
     if (cancelled()) return
@@ -655,6 +761,7 @@ async function processTask(task: TaskRow) {
       continue
     }
     resolved = { url: got.url, ext: got.ext, quality: actual }
+    audioInfo = info
     break
   }
 
@@ -685,15 +792,18 @@ async function processTask(task: TaskRow) {
         } catch {
           continue
         }
+        let altAudio: ProbeResult | undefined
         try {
-          const infoAlt = await probe(rawAlt)
-          if (infoAlt.duration <= 1) continue
-          if (task.duration_ms > 30_000 && infoAlt.duration < (task.duration_ms / 1000) * 0.6) continue
-          if (gotAlt.ext === 'flac' && infoAlt.codec !== 'flac') continue
+          altAudio = await probe(rawAlt)
+          if (altAudio.duration <= 1) continue
+          if (task.duration_ms > 30_000 && altAudio.duration < (task.duration_ms / 1000) * 0.6) continue
+          if (gotAlt.ext === 'flac' && altAudio.codec !== 'flac') continue
         } catch {
           continue
         }
         resolved = { url: gotAlt.url, ext: gotAlt.ext, quality: gotAlt.quality || q }
+        audioInfo = altAudio
+        via = 'repair'
         rawFile = rawAlt
         sawAudio = true
         track.id = alt.id
@@ -852,6 +962,9 @@ async function processTask(task: TaskRow) {
   }
 
   const size = fs.statSync(target).size
+  if (!audioInfo) {
+    audioInfo = await probe(target).catch(() => undefined)
+  }
   logEvent('info', '下载', `${track.title} - ${track.artists.join(' / ')}`, `完成：${target}`)
   updateTask(task.id, {
     status: 'done',
@@ -861,5 +974,25 @@ async function processTask(task: TaskRow) {
     total_bytes: size,
     error: null,
   })
+  notifyEvent(
+    doneNotice(
+      { ...task, title: track.title, artists: track.artists.join(' / '), album: metaAlbum || track.album },
+      target,
+      size,
+      resolved.quality,
+      metaCover || track.cover || task.cover || undefined,
+      {
+        audio: audioInfo,
+        ext: resolved.ext,
+        via,
+        relPath: relToRoot(libraryRoot, target),
+        year: metaYear || undefined,
+        trackNo: task.track_no || undefined,
+        albumArtist: track.artists.length > 1 ? track.artists[0] : undefined,
+        hasLyric: Boolean(lyric),
+        coverSize: settings.coverSize,
+      },
+    ),
+  )
   await fs.promises.rm(workDir, { recursive: true, force: true })
 }
