@@ -17,12 +17,16 @@ import {
 import { useTasksStore } from '@/stores/tasks'
 import { formatBytes, STATUS_META, timeAgo } from '@/lib/format'
 import { QUALITY_LABEL, type Quality } from '@/lib/api'
+import { providerShort } from '@/lib/providers'
 import { useToast } from '@/stores/toast'
 import PageHeader from '@/components/PageHeader.vue'
 
 const store = useTasksStore()
 const toast = useToast()
 const filter = ref<'all' | 'active' | 'done' | 'failed'>('all')
+const providerFilter = ref('all')
+const qualityFilter = ref('all')
+const keyword = ref('')
 const retryingAll = ref(false)
 const clearing = ref(false)
 const repairing = ref(false)
@@ -40,18 +44,55 @@ const filters = [
 ] as const
 
 /** 切换筛选时清空选中，避免选到看不见的任务 */
-watch(filter, () => {
+watch([filter, providerFilter, qualityFilter, keyword], () => {
   selected.value = new Set()
 })
 
 const activeStatuses = ['queued', 'resolving', 'downloading', 'verifying', 'tagging']
 
+/** 当前任务里出现过的平台（带数量） */
+const providerOptions = computed(() => {
+  const counts = new Map<string, number>()
+  for (const t of store.tasks) counts.set(t.provider, (counts.get(t.provider) || 0) + 1)
+  return [...counts.entries()].map(([id, count]) => ({ id, label: providerShort(id), count }))
+})
+
+/** 音质选项：四档 + 「自动」（task.quality 为空） */
+const qualityOptions = computed(() => {
+  const count = (q: string) => store.tasks.filter((t) => (q === 'auto' ? !t.quality : t.quality === q)).length
+  return [
+    { id: 'hires', label: QUALITY_LABEL.hires, count: count('hires') },
+    { id: 'flac', label: QUALITY_LABEL.flac, count: count('flac') },
+    { id: '320', label: QUALITY_LABEL['320'], count: count('320') },
+    { id: '128', label: QUALITY_LABEL['128'], count: count('128') },
+    { id: 'auto', label: '自动', count: count('auto') },
+  ].filter((q) => q.count > 0)
+})
+
+const hasActiveFilter = computed(
+  () => filter.value !== 'all' || providerFilter.value !== 'all' || qualityFilter.value !== 'all' || keyword.value.trim() !== '',
+)
+
+function resetFilters() {
+  filter.value = 'all'
+  providerFilter.value = 'all'
+  qualityFilter.value = 'all'
+  keyword.value = ''
+}
+
 const list = computed(() => {
   const rows = store.tasks
-  if (filter.value === 'active') return rows.filter((t) => activeStatuses.includes(t.status))
-  if (filter.value === 'done') return rows.filter((t) => t.status === 'done')
-  if (filter.value === 'failed') return rows.filter((t) => t.status === 'failed')
-  return rows
+  const kw = keyword.value.trim().toLowerCase()
+  return rows.filter((t) => {
+    if (filter.value === 'active' && !activeStatuses.includes(t.status)) return false
+    if (filter.value === 'done' && t.status !== 'done') return false
+    if (filter.value === 'failed' && t.status !== 'failed') return false
+    if (providerFilter.value !== 'all' && t.provider !== providerFilter.value) return false
+    if (qualityFilter.value === 'auto' && t.quality) return false
+    if (qualityFilter.value !== 'all' && qualityFilter.value !== 'auto' && t.quality !== qualityFilter.value) return false
+    if (kw && ![t.title, t.artists, t.album].some((x) => (x || '').toLowerCase().includes(kw))) return false
+    return true
+  })
 })
 
 const counts = computed(() => ({
@@ -316,11 +357,65 @@ onUnmounted(() => store.stopPolling())
       </button>
     </div>
 
+    <!-- 平台 / 音质 / 关键词 筛选 -->
+    <div class="rise glass flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-2xl px-3.5 py-2.5">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[11px] text-zinc-600">平台</span>
+        <button
+          class="rounded-full border px-2.5 py-1 text-[11px] transition"
+          :class="providerFilter === 'all' ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          @click="providerFilter = 'all'"
+        >
+          全部
+        </button>
+        <button
+          v-for="p in providerOptions"
+          :key="p.id"
+          class="rounded-full border px-2.5 py-1 text-[11px] transition"
+          :class="providerFilter === p.id ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          @click="providerFilter = p.id"
+        >
+          {{ p.label }} <span class="text-[10px] opacity-60">{{ p.count }}</span>
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[11px] text-zinc-600">音质</span>
+        <button
+          class="rounded-full border px-2.5 py-1 text-[11px] transition"
+          :class="qualityFilter === 'all' ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          @click="qualityFilter = 'all'"
+        >
+          全部
+        </button>
+        <button
+          v-for="q in qualityOptions"
+          :key="q.id"
+          class="rounded-full border px-2.5 py-1 text-[11px] transition"
+          :class="qualityFilter === q.id ? 'border-violet-400/40 bg-violet-500/15 text-violet-100' : 'border-white/[0.07] bg-white/[0.03] text-zinc-400 hover:text-zinc-200'"
+          @click="qualityFilter = q.id"
+        >
+          {{ q.label }} <span class="text-[10px] opacity-60">{{ q.count }}</span>
+        </button>
+      </div>
+      <div class="ml-auto flex items-center gap-2">
+        <input v-model="keyword" class="k-input !w-52 !py-1.5 !text-xs" placeholder="搜索歌名 / 歌手 / 专辑" />
+        <button
+          v-if="hasActiveFilter"
+          class="rounded-full border border-white/10 px-2.5 py-1 text-[11px] text-zinc-400 transition hover:border-white/25 hover:text-white"
+          @click="resetFilters"
+        >
+          清空筛选
+        </button>
+      </div>
+    </div>
+
+    <p v-if="store.tasks.length" class="px-1 text-[11px] text-zinc-600">共 {{ store.tasks.length }} 条 · 当前显示 {{ list.length }} 条</p>
+
     <div v-if="!list.length" class="rise glass flex flex-col items-center justify-center rounded-3xl py-20 text-center">
       <div class="grid h-14 w-14 place-items-center rounded-2xl border border-white/10 bg-white/[0.03] text-zinc-600">
         <Inbox :size="24" />
       </div>
-      <p class="mt-4 text-sm text-zinc-400">{{ filter === 'all' ? '还没有下载任务' : '这个分类下暂无任务' }}</p>
+      <p class="mt-4 text-sm text-zinc-400">{{ store.tasks.length === 0 ? '还没有下载任务' : '没有符合筛选条件的任务' }}</p>
       <RouterLink to="/search" class="mt-4 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-xs text-zinc-300 transition hover:border-violet-400/40">
         去搜索音乐
       </RouterLink>
