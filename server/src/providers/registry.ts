@@ -4,6 +4,7 @@ import {
   getLyric,
   getPlaylist,
   getProfile,
+  getUnavailableReason,
   getUinFromCookie,
   getVkey,
   getUserPlaylists,
@@ -35,6 +36,8 @@ export interface Provider {
     quality: Quality,
     account?: ProviderAccount,
   ) => Promise<{ url: string; ext: string; quality?: Quality } | null>
+  /** 所有音质均无可用地址时，补充更具体的失败原因（可空，空则用通用文案） */
+  unavailableReason?: (track: Track, account?: ProviderAccount) => Promise<string | null>
   lyric: (track: Track) => Promise<string | null>
   playlist: (id: string, account?: ProviderAccount) => Promise<{ name: string; tracks: Track[] }>
   userPlaylists: (uin: string, account?: ProviderAccount) => Promise<{ id: string; name: string; cover: string; count: number }[]>
@@ -56,6 +59,7 @@ export const qqProvider: Provider = {
     const res = await getVkey(track.id, quality, { cookie: account?.cookie, uin: account?.uin, mediaMid: track.mediaMid })
     return res ? { url: res.url, ext: res.ext, quality: res.quality } : null
   },
+  unavailableReason: (track) => getUnavailableReason(track.id),
   lyric: (track) => getLyric(track.id),
   async playlist(id, account) {
     const pl = await getPlaylist(id, { cookie: account?.cookie, uin: account?.uin })
@@ -124,7 +128,7 @@ export const qishuiProvider: Provider = {
   },
   async profile() {
     const user = await qs.getProfile()
-    return { nickname: user.nickname || '汽水账号', avatar: '', vip: user.isVip ? 1 : 0 }
+    return { nickname: user.nickname || '汽水账号', avatar: user.avatar || '', vip: user.isVip ? 1 : 0 }
   },
 }
 

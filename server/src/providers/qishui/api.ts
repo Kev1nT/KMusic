@@ -4,6 +4,7 @@ import { decrypt, encrypt } from '../../crypto.js'
 import { HttpError } from '../../util/http.js'
 import { upsertAccount } from '../../accountStore.js'
 import type { AlbumDetail, AlbumSummary, ArtistDetail, ArtistSummary, Quality, Track } from '../../types.js'
+import { resolveAudioBySearch } from './searchPlayback.js'
 
 const require = createRequire(import.meta.url)
 const qs = require('qishui-music-api') as any
@@ -43,7 +44,7 @@ class DbSessionStore {
       String(session.userId || session.user?.id || ''),
       {
         nickname: session.user?.nickname || `汽水 ${session.userId || ''}`,
-        avatar: '',
+        avatar: avatarUrl(session.user?.avatar),
         vip: session.user?.isVip ? 1 : 0,
       },
       payload,
@@ -57,20 +58,54 @@ class DbSessionStore {
   }
 }
 
+function store(): DbSessionStore {
+  if (!storeInstance) storeInstance = new DbSessionStore()
+  return storeInstance
+}
+
 function api() {
   if (!apiInstance) {
-    storeInstance = new DbSessionStore()
-    apiInstance = qs.createQishuiApi({ deviceId: storeInstance.deviceId, sessions: storeInstance })
+    const sessions = store()
+    apiInstance = qs.createQishuiApi({ deviceId: sessions.deviceId, sessions })
   }
   return apiInstance
 }
 
-function coverUrl(cover: any): string {
+/** 汽水 / 抖音的用户头像是图片对象 { urls: [带签名的完整地址], uri, ... }，也可能是普通字符串 */
+export function avatarUrl(avatar: any): string {
+  if (!avatar) return ''
+  if (typeof avatar === 'string') return avatar
+  if (Array.isArray(avatar)) return avatarUrl(avatar[0])
+  const list = Array.isArray(avatar.urls)
+    ? avatar.urls
+    : Array.isArray(avatar.url_list)
+      ? avatar.url_list
+      : []
+  const url = list.find((item: any) => typeof item === 'string' && item)
+  if (url) return String(url)
+  if (typeof avatar.url === 'string' && avatar.url) return avatar.url
+  if (typeof avatar.uri === 'string' && avatar.uri) return coverUrl(avatar, 720)
+  return ''
+}
+
+function coverUrl(cover: any, size = 800): string {
   if (!cover) return ''
   if (typeof cover === 'string') return cover
-  // 抖音图片需要签名模板，当前接口未给可用模板，先留空由前端兜底
-  if (Array.isArray(cover.url_list) && cover.url_list.length) return cover.url_list[0]
-  return ''
+  // 汽水/抖音图片是 { urls: [CDN 根地址], uri, template_prefix }，需拼成
+  // {base}/{uri}~tplv-xxx-resize:800:800.jpeg 才能访问（兼容旧字段 url_list）
+  const urlList = Array.isArray(cover.urls)
+    ? cover.urls
+    : Array.isArray(cover.url_list)
+      ? cover.url_list
+      : []
+  const base = urlList.length ? String(urlList[0]) : ''
+  const uri = cover.uri ? String(cover.uri) : ''
+  if (base && uri) {
+    const prefix = cover.template_prefix ? String(cover.template_prefix) : ''
+    const suffix = prefix ? `~${prefix}-resize:${size}:${size}.jpeg` : '~noop.image'
+    return `${base.replace(/\/$/, '')}/${uri.replace(/^\//, '')}${suffix}`
+  }
+  return base
 }
 
 function mapTrack(item: any): Track {
@@ -89,7 +124,7 @@ function mapTrack(item: any): Track {
     album: album.name || '',
     albumId: String(album.id || ''),
     durationMs: Number(base.duration_ms || 0),
-    cover: coverUrl(display.cover_url),
+    cover: coverUrl(display.cover_url || rel.album_link?.cover_url || base.cover_url),
     trackNo: 0,
     year: album.release_date ? String(new Date(Number(album.release_date) * 1000).getFullYear()) : undefined,
     qualities: ['128'],
@@ -143,7 +178,7 @@ export async function getArtistDetail(id: string): Promise<ArtistDetail> {
   return {
     id,
     name: detail?.name || detail?.simple_display_name || '',
-    avatar: coverUrl(detail?.avatar || detail?.url_avatar),
+    avatar: coverUrl(detail?.avatar || detail?.url_avatar, 300),
     songCount: Number(songsData?.total || 0),
     albumCount: 0,
     brief: detail?.description || '',
@@ -184,20 +219,100 @@ export async function resolveCandidates(title: string, artists: string[]): Promi
   return scored.slice(0, 6).map((x) => x.track)
 }
 
+// 通过 /search/ 找回的音频地址按 track_id 缓存约 30 分钟（不超过地址自身过期时间）
+const AUDIO_CACHE_TTL_MS = 30 * 60 * 1000
+const AUDIO_CACHE_MAX = 300
+const audioCache = new Map<string, { source: any; expiresAt: number }>()
+const audioInflight = new Map<string, Promise<any>>()
+
+function getCachedAudio(id: string): any | null {
+  const entry = audioCache.get(id)
+  if (!entry) return null
+  if (Date.now() >= entry.expiresAt) {
+    audioCache.delete(id)
+    return null
+  }
+  return entry.source
+}
+
+function setCachedAudio(id: string, source: any) {
+  if (!source?.url || source.preview) return
+  const nowMs = Date.now()
+  let expiresAt = nowMs + AUDIO_CACHE_TTL_MS
+  if (Number.isFinite(source.expiresAt) && source.expiresAt > nowMs) {
+    expiresAt = Math.min(expiresAt, source.expiresAt - 60_000)
+  }
+  if (expiresAt <= nowMs) return
+  audioCache.delete(id)
+  audioCache.set(id, { source, expiresAt })
+  while (audioCache.size > AUDIO_CACHE_MAX) audioCache.delete(audioCache.keys().next().value as string)
+}
+
+async function requestAudio(id: string) {
+  let result = await api().request('audio', { id, quality: 'standard' })
+  if (!result?.ok && result?.error?.code === 'auth-required') {
+    const refreshed = await api().request('login_status')
+    if (refreshed?.ok) result = await api().request('audio', { id, quality: 'standard' })
+  }
+  return result
+}
+
+async function resolveAudioFallback(id: string): Promise<any> {
+  const cached = getCachedAudio(id)
+  if (cached) return cached
+  let pending = audioInflight.get(id)
+  if (!pending) {
+    pending = (async () => {
+      const detail = await requestAccount('song_detail', { id })
+      const base = detail?.base_info || {}
+      const rel = detail?.related_info || {}
+      const title = String(base.name || base.sub_name || '').trim()
+      const artistLinks = Array.isArray(rel.artist_links) ? rel.artist_links : []
+      const artist = String(artistLinks[0]?.name || '').trim()
+      if (!title) throw new Error('未获取到曲目歌名')
+      const source = await resolveAudioBySearch(store(), id, title, artist)
+      if (!source?.url) throw new Error('按歌名和歌手搜索未找到带播放信息的同一曲目')
+      setCachedAudio(id, source)
+      return source
+    })().finally(() => audioInflight.delete(id))
+    audioInflight.set(id, pending)
+  }
+  return pending
+}
+
 export async function getUrl(id: string, _quality: Quality): Promise<{ url: string; ext: string; quality?: Quality } | null> {
   // 车机接口只提供未加密的 standard；higher/lossless 是加密流，库无法解密
   let data: any
-  try {
-    data = ensureOk(await api().request('audio', { id, quality: 'standard' }))
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    if (/did not return the track|not-playable/i.test(msg)) {
-      throw new HttpError('该曲目在汽水音乐已下架或不可播放，请重新搜索歌名后再试', 404)
+  const cached = getCachedAudio(id)
+  if (cached) {
+    data = cached
+  } else {
+    const result: any = await requestAudio(id)
+    if (result?.ok) {
+      data = result.data
+    } else {
+      const code = result?.error?.code
+      const message = result?.error?.message || ''
+      if (code === 'not-playable' && /no player information/i.test(message)) {
+        // /media/mget/ 不再返回 player_info：改走 /search/ 按歌名+歌手找回同一 track_id 的播放入口
+        try {
+          const source = await resolveAudioFallback(id)
+          data = { url: source.url, preview: source.preview }
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err)
+          throw new HttpError(`汽水音乐接口未返回该曲目的播放信息，按歌名搜索恢复失败：${reason}`, 502)
+        }
+      } else if (code === 'not-playable') {
+        // 曲目本身查不到：已下架/不可播放
+        throw new HttpError('该曲目在汽水音乐已下架或不可播放，请重新搜索歌名后再试', 404)
+      } else if (code === 'unsupported' || /protected audio|decryption is disabled/i.test(message)) {
+        throw new HttpError('该曲目只有加密音源，车机接口无法解密', 502)
+      } else if (code === 'auth-required' || /rejected|auth|login|ticket|登录/i.test(message)) {
+        throw new HttpError('汽水音乐登录已过期，请到账号页重新扫码', 400)
+      } else {
+        throw new HttpError(message || '汽水音乐接口失败', 502)
+      }
     }
-    if (/protected audio|decryption is disabled|unsupported/i.test(msg)) {
-      throw new HttpError('该曲目只有加密音源，车机接口无法解密', 502)
-    }
-    throw err
   }
   if (!data?.url) return null
   if (data.preview) {
@@ -284,7 +399,8 @@ export function currentUser() {
   if (!row) return null
   try {
     const parsed = JSON.parse(decrypt(row.cookie_enc))
-    return parsed.session?.user || null
+    const user = parsed.session?.user
+    return user ? { ...user, avatar: avatarUrl(user.avatar) } : null
   } catch {
     return null
   }

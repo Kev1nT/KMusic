@@ -118,6 +118,21 @@ export async function getVkey(
   return null
 }
 
+/** 最近一次拿不到 purl 时上游返回的 result / msg，用于失败原因兜底说明 */
+interface VkeyFailure {
+  result: number
+  msg: string
+}
+const vkeyFailures = new Map<string, VkeyFailure>()
+
+function rememberVkeyFailure(mid: string, failure: VkeyFailure) {
+  if (!vkeyFailures.has(mid) && vkeyFailures.size >= 200) {
+    const oldest = vkeyFailures.keys().next().value
+    if (oldest) vkeyFailures.delete(oldest)
+  }
+  vkeyFailures.set(mid, failure)
+}
+
 async function requestVkey(
   mid: string,
   fileMid: string,
@@ -148,11 +163,46 @@ async function requestVkey(
   const data = await fetchJson<any>(url, { headers })
 
   const req = data?.req_0
-  const purl: string = req?.data?.midurlinfo?.[0]?.purl || ''
-  if (!purl) return null
+  const info = req?.data?.midurlinfo?.[0]
+  const purl: string = info?.purl || ''
+  if (!purl) {
+    const rawMsg = String(req?.data?.msg || info?.msg || '')
+    rememberVkeyFailure(mid, {
+      result: Number(info?.result ?? req?.code ?? 0) || 0,
+      msg: rawMsg.split(';').pop()?.trim() || '',
+    })
+    return null
+  }
+  vkeyFailures.delete(mid)
   const sip: string[] = req?.data?.sip || []
   const base = sip[0] || 'https://dl.stream.qqmusic.qq.com/'
   return { url: base + purl, quality, ext: quality === 'flac' ? 'flac' : 'mp3' }
+}
+
+/**
+ * 所有音质都拿不到下载地址时，根据歌曲详情的 pay / action / file 字段区分具体原因。
+ * 仅作为错误提示，不参与下载决策；接口异常由调用方兜底为通用文案，无法归类时返回带上游 result/msg 的说明。
+ */
+export async function getUnavailableReason(mid: string): Promise<string | null> {
+  const url =
+    'https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg' +
+    `?songmid=${encodeURIComponent(mid)}&format=json&platform=yqq&needNewCode=1`
+  const data = await fetchJson<any>(url, { headers: QQ_HEADERS })
+  const song = data?.data?.[0]
+  if (!song) return '该歌曲在 QQ 音乐已下架或无音频（歌曲详情为空）'
+  const file = song.file || {}
+  const hasAudio = ['size_hires', 'size_flac', 'size_320mp3', 'size_128mp3'].some((k) => Number(file[k]) > 0)
+  if (!hasAudio) return '该歌曲在 QQ 音乐已下架或无音频（各音质文件大小均为 0）'
+  const pay = song.pay || {}
+  const action = song.action || {}
+  if (Number(pay.pay_play) === 1) return '该歌曲需 QQ 音乐 VIP（VIP 专属），当前账号无法获取下载地址'
+  if (Number(pay.price_track || 0) > 0) return '该歌曲需在 QQ 音乐单独购买（付费单曲/数字专辑），当前账号未购买'
+  if (Number(action.msgdown) > 0 || [1, 3].includes(Number(action.msgid))) {
+    return '该歌曲在 QQ 音乐受版权/账号下载权限限制，当前账号无法获取下载地址'
+  }
+  const failure = vkeyFailures.get(mid)
+  const upstream = failure ? `（上游 result=${failure.result}${failure.msg ? `，msg=${failure.msg}` : ''}）` : ''
+  return `该歌曲在 QQ 音乐未返回可用下载地址，详情未标明 VIP/付费/下架原因${upstream}`
 }
 
 export async function getLyric(mid: string): Promise<string | null> {
@@ -260,6 +310,7 @@ export async function getUserPlaylists(uin: string, cookie?: string): Promise<Qq
 }
 
 export async function getProfile(cookie: string, uin: string) {
+  const digits = String(uin || '').replace(/\D/g, '')
   const url =
     'https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg' +
     `?cid=205360838&userid=${encodeURIComponent(uin)}&reqfrom=1&format=json`
@@ -269,12 +320,79 @@ export async function getProfile(cookie: string, uin: string) {
   const data: any = await res.json()
   if (Number(data?.code) === 1000) throw new HttpError('Cookie 已失效，请重新登录', 401)
   const d = data?.data || {}
+  const creator = d.creator || {}
   const rawSetCookie = (res.headers as any).getSetCookie?.() ?? []
   const setCookie: string[] = Array.isArray(rawSetCookie) ? rawSetCookie : []
+
+  // 新结构把昵称/头像放在 data.creator 下，旧字段继续兜底
+  let nickname = String(creator.nick || creator.nickname || d.hostname || d.nickname || '')
+  let avatar = String(creator.headpic || d.headpic || d.avatar || '')
+
+  // 资料接口不再返回数值型 VIP 字段，改查 VipLogin；旧字段保留兜底
+  const legacyVip = Number(d.vip?.vip_type || d.vip_type || 0)
+  let vip = 0
+  try {
+    const payload = {
+      comm: { uin: Number(digits) || 0, format: 'json', ct: 24, cv: 0 },
+      req_0: { module: 'VipLogin.VipLoginInter', method: 'vip_login_base', param: {} },
+    }
+    const headers: Record<string, string> = {
+      ...QQ_HEADERS,
+      'Content-Type': 'application/json',
+      Cookie: cookie,
+    }
+    const vipData = await fetchJson<any>(MUSICU, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    })
+    const vreq = vipData?.req_0 || vipData?.req || {}
+    const vdata = vreq?.data || {}
+    const identity = vdata.identity || {}
+    const vipNum = Number(identity.vip || 0)
+    const svipNum = Number(identity.svip || vdata.svip || vipData?.svip || 0)
+    const level = Number(identity.level || 0)
+    const overdate = String(identity.overdate || '').trim()
+    const overdateTs = overdate ? Date.parse(overdate.replace(/-/g, '/')) : NaN
+    const overdateActive = Number.isFinite(overdateTs) ? overdateTs > Date.now() : Boolean(overdate)
+    if (Number(vreq?.code ?? 0) === 0 && (vipNum > 0 || svipNum > 0 || overdateActive || (level > 0 && !overdate))) {
+      vip = 1
+    }
+  } catch {
+    /* VipLogin 失败时走旧字段兜底 */
+  }
+  if (!vip) vip = legacyVip
+
+  // 昵称/头像仍缺失时用登录用户信息兜底
+  if (!nickname || !avatar) {
+    try {
+      const payload = {
+        comm: { uin: Number(digits) || 0, format: 'json', ct: 24, cv: 0 },
+        req_0: { module: 'music.UserInfo.userInfoServer', method: 'GetLoginUserInfo', param: {} },
+      }
+      const headers: Record<string, string> = {
+        ...QQ_HEADERS,
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+      }
+      const uData = await fetchJson<any>(MUSICU, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      })
+      const ureq = uData?.req_0 || uData?.req || {}
+      const info = ureq?.data?.info || {}
+      if (!nickname && info.nick) nickname = String(info.nick)
+      if (!avatar && info.logo) avatar = String(info.logo)
+    } catch {
+      /* 兜底失败则保留默认昵称 */
+    }
+  }
+
   return {
-    nickname: d.hostname || d.nickname || `QQ ${uin}`,
-    avatar: d.headpic || d.avatar || '',
-    vip: Number(d.vip?.vip_type || d.vip_type || 0),
+    nickname: nickname || `QQ ${uin}`,
+    avatar,
+    vip,
     setCookie,
     raw: d,
   }

@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { Readable } from 'node:stream'
 import { config } from '../config.js'
-import { getAccount, getDefaultAccount, getTask, listTasks, updateTask } from '../db.js'
+import { getAccount, getDefaultAccount, getTask, listActiveTasks, updateTask } from '../db.js'
 import { decrypt } from '../crypto.js'
 import { getSettings } from '../settings.js'
 import { logEvent } from '../logger.js'
@@ -35,11 +35,9 @@ export function enqueueTask(id: number) {
 }
 
 export function resumePending() {
-  for (const row of listTasks(500)) {
-    if (['queued', 'resolving', 'downloading', 'verifying', 'tagging'].includes(row.status)) {
-      updateTask(row.id, { status: 'queued', progress: 0, error: null })
-      enqueueTask(row.id)
-    }
+  for (const row of listActiveTasks()) {
+    updateTask(row.id, { status: 'queued', progress: 0, error: null })
+    enqueueTask(row.id)
   }
 }
 
@@ -106,6 +104,8 @@ function ladder(preferred: Quality): Quality[] {
   const idx = all.indexOf(preferred)
   return idx < 0 ? all : all.slice(idx)
 }
+
+const TRIED_LABEL: Record<Quality, string> = { hires: 'Hi-Res', flac: 'FLAC', '320': '320K', '128': '128K' }
 
 async function downloadFile(
   url: string,
@@ -485,8 +485,13 @@ async function processTask(task: TaskRow) {
     if (sawUrl) {
       throw new Error(lastError ? `仅获取到试听/无效音频：${lastError.message}` : '仅获取到试听片段')
     }
+    const tried = qualities.map((q) => TRIED_LABEL[q]).join(' / ')
+    const reason = provider.unavailableReason
+      ? await provider.unavailableReason(track, account).catch(() => null)
+      : null
+    if (reason) throw new Error(`${reason}；已尝试 ${tried}`)
     throw new Error(
-      `该歌曲在${provider.name}各音质均无可用地址，可能无版权/已下架/需单独购买，或账号没有对应音质权限；已尝试 Hi-Res / FLAC / 320K / 128K`,
+      `该歌曲在${provider.name}各音质均无可用地址，可能无版权/已下架/需单独购买，或账号没有对应音质权限；已尝试 ${tried}`,
     )
   }
 

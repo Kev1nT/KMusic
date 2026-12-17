@@ -138,6 +138,12 @@ export function setSetting(key: string, value: unknown) {
   ).run(key, JSON.stringify(value))
 }
 
+/** 上游不提供用户头像的平台（Apple wrapper 占位账号等）使用本地静态默认头像 */
+const DEFAULT_AVATARS: Record<string, string> = {
+  apple: '/avatars/apple.svg',
+  qishui: '/avatars/qishui.svg',
+}
+
 export function toPublicAccount(row: AccountRow): AccountPublic {
   return {
     id: row.id,
@@ -146,7 +152,7 @@ export function toPublicAccount(row: AccountRow): AccountPublic {
     nickname: row.nickname,
     alias: row.alias || '',
     libraryPath: row.library_path || '',
-    avatar: row.avatar,
+    avatar: row.avatar || DEFAULT_AVATARS[row.provider] || '',
     vip: row.vip,
     isDefault: row.is_default === 1,
     status: row.status,
@@ -221,6 +227,23 @@ export function getTask(id: number): TaskRow | undefined {
 
 export function listTasks(limit = 50): TaskRow[] {
   return db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?').all(limit) as unknown as TaskRow[]
+}
+
+const ACTIVE_STATUSES = ['queued', 'resolving', 'downloading', 'verifying', 'tagging']
+
+/** 所有进行中的任务（不受最近 N 条限制），用于启动时恢复队列 */
+export function listActiveTasks(): TaskRow[] {
+  return db
+    .prepare(`SELECT * FROM tasks WHERE status IN (${ACTIVE_STATUSES.map(() => '?').join(',')}) ORDER BY id DESC`)
+    .all(...ACTIVE_STATUSES) as unknown as TaskRow[]
+}
+
+/** 下载队列：进行中任务优先，其余按最新排序 */
+export function listTasksForQueue(limit = 50): TaskRow[] {
+  const placeholders = ACTIVE_STATUSES.map(() => '?').join(',')
+  return db
+    .prepare(`SELECT * FROM tasks ORDER BY CASE WHEN status IN (${placeholders}) THEN 0 ELSE 1 END, id DESC LIMIT ?`)
+    .all(...ACTIVE_STATUSES, limit) as unknown as TaskRow[]
 }
 
 export function updateTask(id: number, patch: Partial<TaskRow>) {
