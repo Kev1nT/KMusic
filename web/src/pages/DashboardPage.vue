@@ -21,10 +21,13 @@ import {
 import { api } from '@/lib/api'
 import { formatBytes, timeAgo } from '@/lib/format'
 import { useAppStore } from '@/stores/app'
+import { useThemeStore } from '@/stores/theme'
 import PageHeader from '@/components/PageHeader.vue'
+import LiquidSilk from '@/components/LiquidSilk.vue'
 
 const router = useRouter()
 const app = useAppStore()
+const theme = useThemeStore()
 const word = ref('')
 const data = ref<any>(null)
 const loading = ref(true)
@@ -60,12 +63,51 @@ const stats = computed(() => [
   { label: '占用空间', value: formatBytes(data.value?.total.bytes ?? 0), unit: '', sub: '音频文件总计', icon: HardDrive, tint: 'text-amber-300' },
 ])
 
+/** 快捷入口：每张卡一组液体渐变配色（base 深色打底 + 三个高亮流动色团） */
 const shortcuts = [
-  { label: '搜索下载', desc: '多平台聚合搜索', icon: Search, to: 'search', tint: 'from-violet-500/25' },
-  { label: 'Apple Music', desc: '无损 · 全景声 · 试听', icon: Music2, to: 'apple', tint: 'from-rose-500/25' },
-  { label: '媒体库', desc: '已入库的全部曲目', icon: Library, to: 'library', tint: 'from-cyan-500/25' },
-  { label: '歌单订阅', desc: '自动扫描追更', icon: ListMusic, to: 'playlists', tint: 'from-emerald-500/25' },
+  {
+    label: '搜索下载',
+    desc: '多平台聚合搜索',
+    icon: Search,
+    to: 'search',
+    palette: { base: '#5e3c08', a: '#b06b08', b: '#f0a51f', c: '#ffe9ae' },
+    paletteLight: { base: '#e8ad3c', a: '#f6c45c', b: '#ffe08f', c: '#fff5d6' },
+  },
+  {
+    label: 'Apple Music',
+    desc: '无损 · 全景声 · 试听',
+    icon: Music2,
+    to: 'apple',
+    palette: { base: '#63122a', a: '#a61a42', b: '#e63a62', c: '#ffcbd9' },
+    paletteLight: { base: '#dc5376', a: '#f37591', b: '#ffa0b9', c: '#ffe2ea' },
+  },
+  {
+    label: '媒体库',
+    desc: '已入库的全部曲目',
+    icon: Library,
+    to: 'library',
+    palette: { base: '#0b4227', a: '#127040', b: '#20b356', c: '#b9f5c6' },
+    paletteLight: { base: '#2f9e5e', a: '#4fbc7b', b: '#8cdca6', c: '#e1f8e7' },
+  },
+  {
+    label: '歌单订阅',
+    desc: '自动扫描追更',
+    icon: ListMusic,
+    to: 'playlists',
+    palette: { base: '#28313c', a: '#576270', b: '#93a0b0', c: '#eef3f8' },
+    paletteLight: { base: '#7f8b99', a: '#a4afbd', b: '#cdd5df', c: '#f1f5f9' },
+  },
 ]
+
+function liquidStyle(s: (typeof shortcuts)[number]) {
+  return {
+    '--lq-base': s.palette.base,
+    '--lq-a': s.palette.a,
+    '--lq-b': s.palette.b,
+    '--lq-c': s.palette.c,
+    '--lq-base-light': s.paletteLight.base,
+  }
+}
 
 function goSearch() {
   const q = word.value.trim()
@@ -108,22 +150,27 @@ onUnmounted(() => {
       </button>
     </form>
 
-    <!-- 快捷入口 -->
+    <!-- 快捷入口（液体丝绸卡片） -->
     <section class="rise grid grid-cols-2 gap-3 lg:grid-cols-4">
       <RouterLink
-        v-for="s in shortcuts"
+        v-for="(s, i) in shortcuts"
         :key="s.to"
         :to="{ name: s.to }"
-        class="k-tile group p-4"
+        class="k-liquid group"
+        :style="[liquidStyle(s), { '--lq-i': i }]"
       >
-        <div class="flex items-start justify-between">
-          <div class="grid h-9 w-9 place-items-center rounded-lg border border-white/[0.06] bg-white/[0.04] text-zinc-300 transition group-hover:text-white">
-            <component :is="s.icon" :size="17" />
-          </div>
-          <ArrowRight :size="15" class="mt-1 text-zinc-700 transition group-hover:translate-x-0.5 group-hover:text-zinc-400" />
-        </div>
-        <p class="mt-3 text-sm font-medium text-zinc-100">{{ s.label }}</p>
-        <p class="mt-0.5 text-[11px] text-zinc-500">{{ s.desc }}</p>
+        <span class="k-liquid-fx" aria-hidden="true">
+          <LiquidSilk :palette="theme.isLight ? s.paletteLight : s.palette" :phase="i" />
+        </span>
+        <span class="k-liquid-spec" aria-hidden="true" />
+        <span class="k-liquid-grain" aria-hidden="true" />
+        <span class="k-liquid-icon">
+          <component :is="s.icon" :size="19" />
+        </span>
+        <span class="k-liquid-text">
+          <span class="k-liquid-title">{{ s.label }}</span>
+          <span class="k-liquid-desc">{{ s.desc }}</span>
+        </span>
       </RouterLink>
     </section>
 

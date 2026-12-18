@@ -1102,3 +1102,217 @@ html.light ::-webkit-scrollbar-thumb {
     background-color: var(--apple-card);
   }
 }
+
+/* ---------- 快捷入口：液体丝绸卡片（WebGL 丝绸 + 玻璃高光） ---------- */
+.k-liquid {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 132px;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--lq-base, #334155);
+  padding: 0.875rem;
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.34s ease,
+    border-color 0.34s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    inset 0 -24px 36px -24px rgba(0, 0, 0, 0.65);
+}
+.k-liquid:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 -24px 36px -24px rgba(0, 0, 0, 0.65),
+    0 16px 40px -18px rgba(0, 0, 0, 0.8);
+}
+
+/* 液面层：LiquidSilk.vue 的 WebGL 丝绸画布 */
+.k-liquid-fx {
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  filter: blur(16px);
+  transform: translateZ(0);
+}
+.k-liquid-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* 镜面高光：斜向窄亮带缓慢扫过 */
+.k-liquid-spec {
+  position: absolute;
+  z-index: 1;
+  animation-delay: calc(var(--lq-i, 0) * -2.9s);
+  animation-duration: calc(17s + var(--lq-i, 0) * 2s);
+  inset: 0;
+  background:
+    linear-gradient(
+      104deg,
+      transparent 30%,
+      rgba(255, 255, 255, 0.06) 38%,
+      rgba(255, 255, 255, 0.5) 45%,
+      rgba(255, 255, 255, 0.06) 52%,
+      transparent 62%
+    ),
+    radial-gradient(130% 90% at 50% 140%, rgba(0, 0, 0, 0.4) 0%, transparent 52%);
+  background-size: 240% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  mix-blend-mode: soft-light;
+  opacity: 0.85;
+  animation: k-liquid-sheen 19s ease-in-out infinite alternate;
+}
+/* 细颗粒：材质感 */
+.k-liquid-grain {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='0.55'/></svg>");
+  background-size: 140px 140px;
+  mix-blend-mode: overlay;
+  opacity: 0.18;
+}
+/* 玻璃边：1px 渐变高光描边（左上亮、右下弱），提升精致度 */
+.k-liquid::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.08) 32%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.22) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+/* 顶部玻璃反光 + 底部暗角 */
+.k-liquid::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 32%, rgba(0, 0, 0, 0.2) 100%),
+    radial-gradient(150% 62% at 50% -22%, rgba(255, 255, 255, 0.22) 0%, transparent 58%);
+  pointer-events: none;
+}
+@keyframes k-liquid-gel-a {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.06); }
+  50% { transform: translate3d(3%, -2%, 0) rotate(3deg) scale(1.12); }
+  100% { transform: translate3d(-3%, 2%, 0) rotate(-3deg) scale(1.03); }
+}
+@keyframes k-liquid-gel-b {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.08); }
+  50% { transform: translate3d(-3%, 2.5%, 0) rotate(-4deg) scale(1); }
+  100% { transform: translate3d(3%, -2.5%, 0) rotate(4deg) scale(1.1); }
+}
+@keyframes k-liquid-gel-c {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(2%, 0, 0) scale(1.02); }
+  100% { transform: translate3d(-2%, 0, 0); }
+}
+@keyframes k-liquid-sheen {
+  0% { background-position: -50% 0, 0 0; }
+  100% { background-position: 150% 0, 0 0; }
+}
+.k-liquid-icon {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  height: 2.25rem;
+  width: 2.25rem;
+  place-items: center;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  backdrop-filter: blur(10px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -6px 10px -8px rgba(0, 0, 0, 0.55),
+    0 2px 12px -4px rgba(0, 0, 0, 0.5);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.k-liquid:hover .k-liquid-icon {
+  background: rgba(255, 255, 255, 0.28);
+  transform: scale(1.05);
+}
+.k-liquid-text {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.k-liquid-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+  letter-spacing: -0.011em;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55);
+}
+.k-liquid-desc {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
+}
+/* 无障碍与低配：尊重系统「减少动态效果」 */
+/* ---------- 浅色模式：快捷卡改为明亮的同色系渐变 + 深色文字 ---------- */
+html.light .k-liquid {
+  background: var(--lq-base-light, #f4f5f7);
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -24px 36px -24px rgba(16, 16, 24, 0.22),
+    0 8px 24px -16px rgba(16, 16, 24, 0.22);
+}
+html.light .k-liquid:hover {
+  border-color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -24px 36px -24px rgba(16, 16, 24, 0.22),
+    0 16px 40px -18px rgba(16, 16, 24, 0.25);
+}
+html.light .k-liquid-title {
+  color: #14141a;
+  text-shadow: none;
+}
+html.light .k-liquid-desc {
+  color: #14141a;
+  text-shadow: none;
+}
+html.light .k-liquid-icon {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.45);
+  color: #14141a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 10px -4px rgba(16, 16, 24, 0.25);
+}
+html.light .k-liquid-icon:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+html.light .k-liquid::after {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0.08) 100%),
+    radial-gradient(150% 62% at 50% -22%, rgba(255, 255, 255, 0.5) 0%, transparent 58%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-liquid-blob-a,
+  .k-liquid-blob-b,
+  .k-liquid-blob-c,
+  .k-liquid-spec {
+    animation: none;
+  }
+}
