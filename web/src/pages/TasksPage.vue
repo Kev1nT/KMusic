@@ -18,7 +18,7 @@ import {
 import { useTasksStore } from '@/stores/tasks'
 import { formatBytes, STATUS_META, timeAgo } from '@/lib/format'
 import { QUALITY_LABEL, type Quality } from '@/lib/api'
-import { providerShort } from '@/lib/providers'
+import { providerColor, providerShort } from '@/lib/providers'
 import { useToast } from '@/stores/toast'
 import PageHeader from '@/components/PageHeader.vue'
 
@@ -26,6 +26,15 @@ const store = useTasksStore()
 const toast = useToast()
 const route = useRoute()
 const highlightId = computed(() => Number(route.query.task) || 0)
+
+/** 平台徽标背景：品牌色 12% 透明度（与 TrackList 的平台标签一致） */
+function providerBg(provider: string): string {
+  const hex = providerColor(provider).replace('#', '')
+  const r = parseInt(hex.slice(0, 2), 16)
+  const g = parseInt(hex.slice(2, 4), 16)
+  const b = parseInt(hex.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, 0.12)`
+}
 const filter = ref<'all' | 'active' | 'done' | 'failed'>('all')
 const providerFilter = ref('all')
 const qualityFilter = ref('all')
@@ -461,6 +470,12 @@ onUnmounted(() => store.stopPolling())
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <h3 class="truncate text-sm font-medium text-zinc-100">{{ task.title }}</h3>
+              <span
+                class="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+                :style="{ backgroundColor: providerBg(task.provider), color: providerColor(task.provider) }"
+              >
+                {{ providerShort(task.provider) }}
+              </span>
               <span class="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-400">
                 {{ task.quality ? QUALITY_LABEL[task.quality as Quality] : '自动' }}
               </span>
